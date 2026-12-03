@@ -10,6 +10,7 @@ import RecordsPage from './pages/RecordsPage.jsx';
 import RecordFormPage from './pages/RecordFormPage.jsx';
 import RecordDetailPage from './pages/RecordDetailPage.jsx';
 import AccidentFormPage from './pages/AccidentFormPage.jsx';
+import ReportsPage from './pages/ReportsPage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import AuditPage from './pages/AuditPage.jsx';
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/sistema/aplicaciones" element={guard('sistema_perfiles', <AppsPage />)} />
         <Route path="/importacion" element={guard('importacion', <ImportPage />)} />
         <Route path="/mantenedores" element={guard('mantenedores', <MantenedoresPage />)} />
+        <Route path="/reportes" element={guard('reportes', <ReportsPage />)} />
         <Route path="/auditoria" element={guard('auditoria', <AuditPage />)} />
       </Route>
     </Route>

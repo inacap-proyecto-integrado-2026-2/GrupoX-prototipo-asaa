@@ -379,6 +379,7 @@ export async function generateRecordPdf(record) {
         drawFieldGrid([
           { label: 'Propietario / Creador', value: `${record.ownerName || 'Usuario'} (UID: ${record.ownerUid || '—'})` },
           { label: 'Fecha de Exportación PDF', value: `${exportTimestamp} (Hora de Chile)` },
+          { label: 'N.º de ficha', value: record.numero || '—' },
           { label: 'Identificador Interno Firestore', value: record.id },
           { label: 'Cierre Institucional', value: record.closedAt ? 'Cerrada formalmente con bloqueo de edición' : 'Ficha en preparación' },
         ]);

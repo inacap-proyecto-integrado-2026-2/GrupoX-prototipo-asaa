@@ -215,7 +215,7 @@ export default function RecordDetailPage() {
       {error && <div className="form-error inline-error">{error}</div>}
       {message && <div className="form-success">{message}</div>}
       <PageTitle
-        eyebrow={record.code || record.id}
+        eyebrow={record.numero ? `Ficha ${record.numero}` : record.code || record.id}
         title={record.activity}
         subtitle={`${record.section || 'Sin sección'} · ${record.place || 'Sin lugar'} · ${formatDate(record.date)}`}
         action={

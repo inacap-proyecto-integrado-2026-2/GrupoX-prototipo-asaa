@@ -16,6 +16,7 @@ import {
   RefreshCw,
   WifiOff,
   AlertTriangle,
+  BarChart3,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthProvider.jsx';
@@ -33,6 +34,7 @@ export default function AppLayout() {
     { to: '/', label: 'Resumen', icon: Home, end: true, app: 'resumen' },
     { to: '/registros', label: 'Fichas ASAA', icon: ClipboardCheck, app: 'fichas' },
     { to: '/asistencia', label: 'Asistencia', icon: Users, app: 'asistencia' },
+    { to: '/reportes', label: 'Reportes', icon: BarChart3, app: 'reportes' },
     { to: '/auditoria', label: 'Auditoría', icon: History, app: 'auditoria' },
     { to: '/mantenedores', label: 'Mantenedores', icon: Database, app: 'mantenedores' },
     { to: '/importacion', label: 'Importar datos', icon: Upload, app: 'importacion' },

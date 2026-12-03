@@ -36,7 +36,7 @@ export default function RecordRow({ record }) {
       </div>
       <div className="record-main">
         <strong>{record.activity}</strong>
-        <span>{record.code || record.id} <i>·</i> {record.section || 'Sin sección'} <i>·</i> {formatDate(record.date)}</span>
+        <span>{record.numero ? `${record.numero} · ` : ''}{record.code || record.id} <i>·</i> {record.section || 'Sin sección'} <i>·</i> {formatDate(record.date)}</span>
       </div>
       {record.offlinePending ? (
         <span className="badge offline" title="Modificado sin conexión en taller">

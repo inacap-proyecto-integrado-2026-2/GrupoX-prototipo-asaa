@@ -107,3 +107,6 @@
 .accident-list{display:grid;gap:10px}.accident-item{border:1px solid #eaecf0;border-radius:8px;padding:10px 12px;display:grid;gap:6px;font-size:12px}
 .accident-item img{max-width:160px;border-radius:6px;margin-right:6px}
 @media (max-width:640px){.accident-person{grid-template-columns:1fr}}
+
+.report-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.report-table{overflow-x:auto}.report-table table{width:100%;border-collapse:collapse;font-size:12px}.report-table th,.report-table td{padding:7px 9px;border-bottom:1px solid #eaecf0;text-align:left;vertical-align:top}.report-table th{background:#f7f8fa;white-space:nowrap}

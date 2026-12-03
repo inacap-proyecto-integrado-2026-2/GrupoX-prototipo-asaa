@@ -9,6 +9,7 @@ export const APPS = [
   { key: 'correcciones', nombre: 'Decidir correcciones', descripcion: 'Aprobar o rechazar solicitudes de corrección de fichas cerradas (Modificar).' },
   { key: 'asistencia', nombre: 'Asistencia', descripcion: 'Pantalla de asistencia de las fichas.' },
   { key: 'accidentes', nombre: 'Informes de accidente', descripcion: 'Registrar y consultar informes de accidente de una ficha.' },
+  { key: 'reportes', nombre: 'Reportes', descripcion: 'Historial por alumno, cumplimiento, uso de EPP y accidentes.' },
   { key: 'auditoria', nombre: 'Auditoría', descripcion: 'Trazabilidad de lo que hizo cada usuario.' },
   { key: 'mantenedores', nombre: 'Mantenedores', descripcion: 'Tablas maestras: sedes, áreas, carreras, asignaturas, plantillas…' },
   { key: 'importacion', nombre: 'Importar datos', descripcion: 'Carga masiva de los 6 archivos CSV.' },
@@ -27,10 +28,10 @@ const ALL = Object.fromEntries(appKeys.map(k => [k, 'CIME']));
 export const DEFAULT_PROFILES = {
   admin: { nombre: 'Administrador', descripcion: 'Acceso total. No se puede restringir.', permisos: grant(ALL) },
   docente: { nombre: 'Docente', descripcion: 'Crea, edita y cierra sus propias fichas y toma asistencia.', permisos: grant({ resumen: 'C', fichas: 'CIM', asistencia: 'C', accidentes: 'CI' }) },
-  jefatura: { nombre: 'Jefatura', descripcion: 'Consulta todas las fichas y decide correcciones.', permisos: grant({ resumen: 'C', fichas: 'CIM', fichas_todas: 'C', correcciones: 'M', asistencia: 'C', accidentes: 'CI', auditoria: 'C' }) },
-  coordinacion: { nombre: 'Coordinación', descripcion: 'Igual que jefatura.', permisos: grant({ resumen: 'C', fichas: 'CIM', fichas_todas: 'C', correcciones: 'M', asistencia: 'C', accidentes: 'CI', auditoria: 'C' }) },
-  prevencion: { nombre: 'Prevención', descripcion: 'Consulta todas las fichas; no crea ni edita.', permisos: grant({ resumen: 'C', fichas: 'C', fichas_todas: 'C', asistencia: 'C', accidentes: 'C' }) },
-  gerencia: { nombre: 'Dirección / Gerencia', descripcion: 'Consulta fichas y auditoría; no crea ni edita.', permisos: grant({ resumen: 'C', fichas: 'C', fichas_todas: 'C', asistencia: 'C', accidentes: 'C', auditoria: 'C' }) },
+  jefatura: { nombre: 'Jefatura', descripcion: 'Consulta todas las fichas y decide correcciones.', permisos: grant({ resumen: 'C', fichas: 'CIM', fichas_todas: 'C', correcciones: 'M', asistencia: 'C', accidentes: 'CI', reportes: 'C', auditoria: 'C' }) },
+  coordinacion: { nombre: 'Coordinación', descripcion: 'Igual que jefatura.', permisos: grant({ resumen: 'C', fichas: 'CIM', fichas_todas: 'C', correcciones: 'M', asistencia: 'C', accidentes: 'CI', reportes: 'C', auditoria: 'C' }) },
+  prevencion: { nombre: 'Prevención', descripcion: 'Consulta todas las fichas; no crea ni edita.', permisos: grant({ resumen: 'C', fichas: 'C', fichas_todas: 'C', asistencia: 'C', accidentes: 'C', reportes: 'C' }) },
+  gerencia: { nombre: 'Dirección / Gerencia', descripcion: 'Consulta fichas y auditoría; no crea ni edita.', permisos: grant({ resumen: 'C', fichas: 'C', fichas_todas: 'C', asistencia: 'C', accidentes: 'C', reportes: 'C', auditoria: 'C' }) },
   panol: { nombre: 'Pañol', descripcion: 'Sin acceso hasta definir sus permisos.', permisos: grant({}) },
 };
 export const PROTECTED_PROFILE = 'admin';

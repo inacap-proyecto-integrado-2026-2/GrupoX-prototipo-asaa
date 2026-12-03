@@ -41,3 +41,13 @@
 .student-item{border-bottom:1px solid #eff0f2}.student-item:last-child{border-bottom:0}.student-item .student-row{border-bottom:0}
 .late-suggest{display:flex;align-items:center;gap:6px;width:100%;font-size:9px;color:#8a5a08;background:#fff8e9;border:1px solid #f3e8cc;border-radius:5px;padding:5px 7px}.late-suggest .text-button{margin-left:auto;font-size:9px;font-weight:600;color:#a56b0a}
 .account-blocked .button{margin-top:14px}.no-permission{display:grid;justify-items:center;gap:12px;padding:40px 0}
+
+.flow-actions{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 14px}
+.flow-btn{font-size:12px;gap:6px;border-width:1px;border-style:solid}
+.flow-btn.static{cursor:default}
+.flow-btn.pending{background:#fff7e6;color:#a35f05;border-color:#f3d9a4}
+.flow-btn.progress{background:#eaf1fd;color:#2f5fb8;border-color:#bcd0f3}
+.flow-btn.done{background:#eaf6ef;color:#15804b;border-color:#b8e0c8}
+.flow-btn.neutral{background:#fff;color:#4f5661;border-color:#e2e5e9}
+.flow-btn.neutral:hover{background:#f8f9fa;border-color:#d4d8de}
+@media print{.flow-actions{display:none!important}}

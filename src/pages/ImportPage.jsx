@@ -17,10 +17,10 @@ const specs = {
   salas: { label: '4. Salas', columns: ['cod_sala', 'nombre_sala'], optional: ['cod_sede'], example: 'A401,Laboratorio de Electrónica', note: 'Elige la sede abajo, o agrega una columna opcional cod_sede para mezclar sedes.', needsSede: true },
   estudiantes: {
     label: '5. Estudiantes (nómina)',
-    columns: ['rut', 'nombre', 'cod_credencial_digital'],
-    optional: ['cod_asignatura', 'cod_seccion', 'periodo'],
-    example: '12345678-5,Ana Ejemplo,CRED-0001,EEL401,C1,2026-2',
-    note: 'La credencial digital es obligatoria (se usa en el escaneo QR). Para matricular al estudiante en una sección, completa cod_asignatura, cod_seccion y periodo; requiere las secciones.',
+    columns: ['rut', 'nombre'],
+    optional: ['cod_credencial_digital', 'cod_asignatura', 'cod_seccion', 'periodo'],
+    example: '12345678-5,Ana Ejemplo,,EEL401,C1,2026-2',
+    note: 'El escáner lee el RUN del QR de la cédula o de la credencial digital, así que el RUT basta. cod_credencial_digital es opcional y sirve de respaldo si el QR trae otro código. Para matricular en una sección, completa cod_asignatura, cod_seccion y periodo; requiere las secciones.',
   },
   usuarios: {
     label: '6. Usuarios',

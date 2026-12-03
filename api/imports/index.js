@@ -11,7 +11,7 @@ const IMPORT_TYPES = {
   asignaturas: { required: ['codigo_sede', 'cod_area', 'nombre_area', 'cod_carrera', 'nombre_carrera', 'cod_nivel', 'nombre_nivel', 'cod_asignatura', 'nombre_asignatura'], optional: [] },
   secciones: { required: ['cod_jornada', 'cod_carrera', 'cod_nivel', 'cod_seccion', 'cod_asignatura', 'periodo'], optional: [] },
   salas: { required: ['cod_sala', 'nombre_sala'], optional: ['cod_sede'] },
-  estudiantes: { required: ['rut', 'nombre', 'cod_credencial_digital'], optional: ['cod_asignatura', 'cod_seccion', 'periodo'] },
+  estudiantes: { required: ['rut', 'nombre'], optional: ['cod_credencial_digital', 'cod_asignatura', 'cod_seccion', 'periodo'] },
   usuarios: { required: ['rut', 'nombre', 'correo', 'clave'], optional: ['perfil', 'especialidad'] },
 };
 const MAX_ROWS = { usuarios: 200 };
@@ -171,10 +171,11 @@ const handlers = {
       if (!rut) throw httpError(400, `RUT no válido (${r.rut || 'vacío'}).`);
       const nombre = clean(r.nombre), credential = clean(r.cod_credencial_digital);
       if (!nombre || nombre.length > 200) throw httpError(400, 'falta el nombre o es demasiado largo.');
-      if (!credential || credential.length > 200) throw httpError(400, 'falta la credencial digital (necesaria para el QR).');
-      if (credentials.has(credential) && credentials.get(credential) !== rut) throw httpError(400, 'la credencial digital está asignada a otro RUT.');
-      credentials.set(credential, rut);
-      students.set(rut, { rut, nombre, cod_credencial_digital: credential });
+      if (credential.length > 200) throw httpError(400, 'la credencial digital es demasiado larga.');
+      // La credencial es opcional: el QR de la cédula y de la app INACAP trae el RUN. Si se informa, se usa como respaldo del escáner.
+      if (credential && credentials.has(credential) && credentials.get(credential) !== rut) throw httpError(400, 'la credencial digital está asignada a otro RUT.');
+      if (credential) credentials.set(credential, rut);
+      students.set(rut, { rut, nombre, ...(credential ? { cod_credencial_digital: credential } : {}) });
       const parts = [r.cod_asignatura, r.cod_seccion, r.periodo].map(clean);
       if (parts.some(Boolean)) {
         if (!parts.every(Boolean)) throw httpError(400, 'para matricular indica cod_asignatura, cod_seccion y periodo juntos.');
@@ -196,7 +197,7 @@ const handlers = {
     await commit(user, [
       ...[...students.values()].map(d => ({ col: 'estudiantes', id: encodeURIComponent(d.rut), data: d })),
       // Se conserva la colección "enrollments" (con el RUT como matrícula) porque la asistencia QR actual la usa.
-      ...enrollments.map((e, i) => ({ col: 'enrollments', id: enrollmentIds[i], data: { matricula: e.rut, rut: e.rut, nombre_estudiante: e.nombre, codigo_asignatura: e.subject, seccion: e.seccion, periodo: e.periodo, cod_credencial_digital: students.get(e.rut).cod_credencial_digital } })),
+      ...enrollments.map((e, i) => ({ col: 'enrollments', id: enrollmentIds[i], data: { matricula: e.rut, rut: e.rut, nombre_estudiante: e.nombre, codigo_asignatura: e.subject, seccion: e.seccion, periodo: e.periodo, ...(students.get(e.rut).cod_credencial_digital ? { cod_credencial_digital: students.get(e.rut).cod_credencial_digital } : {}) } })),
     ]);
     return { count: students.size, enrolled: enrollments.length, collections: enrollments.length ? ['estudiantes', 'enrollments'] : ['estudiantes'] };
   },

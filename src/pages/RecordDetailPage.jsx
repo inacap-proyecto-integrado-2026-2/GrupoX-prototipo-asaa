@@ -134,7 +134,7 @@ export default function RecordDetailPage() {
     if (
       !window.confirm(
         `¿Cerrar la ficha?${
-          record.qrSessionId ? ' La asistencia QR en curso se finalizará.' : ''
+          ''
         } Después solo se podrá modificar mediante una solicitud de corrección.`
       )
     )
@@ -397,13 +397,9 @@ export default function RecordDetailPage() {
                 <QrCode size={18} />
               </div>
               <strong>Asistencia con QR</strong>
-              <p>
-                {record.qrSessionId
-                  ? 'Hay una sesión QR en curso.'
-                  : 'Proyecta un código QR para que los estudiantes marquen su asistencia con su matrícula.'}
-              </p>
-              <Link className="button secondary full" to={`/registros/${record.id}/qr`}>
-                <QrCode size={15} /> {record.qrSessionId ? 'Ver sesión QR' : 'Tomar asistencia QR'}
+              <p>Escanea con la cámara el QR de la cédula o de la credencial digital INACAP de cada estudiante; la asistencia queda vinculada por RUT.</p>
+              <Link className="button secondary full" to={`/registros/${record.id}/asistencia`}>
+                <QrCode size={15} /> Tomar asistencia QR
               </Link>
             </div>
           )}

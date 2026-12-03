@@ -16,14 +16,11 @@ import ImportPage from './pages/ImportPage.jsx';
 import MantenedoresPage from './pages/MantenedoresPage.jsx';
 import ProfilesPage from './pages/ProfilesPage.jsx';
 import AppsPage from './pages/AppsPage.jsx';
-import QrSessionPage from './pages/QrSessionPage.jsx';
-import CheckinPage from './pages/CheckinPage.jsx';
+import ScanAttendancePage from './pages/ScanAttendancePage.jsx';
 import { ErrorState, LoadingScreen } from './components/Feedback.jsx';
 
 export default function App() {
   const { user, profile, loading, profileError, retryProfile, logout } = useAuth();
-  // La marca de asistencia QR es pública: no depende de la sesión.
-  if (window.location.pathname.startsWith('/qr/')) return <Routes><Route path="/qr/:sessionId" element={<CheckinPage />} /></Routes>;
   if (loading) return <LoadingScreen label="Verificando sesión…" />;
   if (user && !profile && profileError) return <main className="account-blocked"><h1>No se pudo completar el acceso</h1><ErrorState error={profileError} onRetry={retryProfile}/><button className="button secondary" onClick={logout}>Volver al inicio de sesión</button></main>;
   // Cada pantalla exige su permiso; sin él se vuelve al inicio (la API valida lo mismo en el servidor).
@@ -37,7 +34,8 @@ export default function App() {
         <Route path="/registros/nuevo" element={<RequireRecordCreator><RecordFormPage /></RequireRecordCreator>} />
         <Route path="/registros/:recordId/editar" element={<RecordFormPage />} />
         <Route path="/registros/:recordId" element={<RecordDetailPage />} />
-        <Route path="/registros/:recordId/qr" element={<QrSessionPage />} />
+        <Route path="/registros/:recordId/asistencia" element={can(profile, 'fichas', 'modificar') ? <ScanAttendancePage /> : <Navigate to="/registros" replace />} />
+        <Route path="/registros/:recordId/qr" element={<Navigate to="/registros" replace />} />
         <Route path="/asistencia" element={guard('asistencia', <AttendancePage />)} />
         <Route path="/usuarios" element={<Navigate to="/sistema/usuarios" replace />} />
         <Route path="/sistema/usuarios" element={guard('sistema_usuarios', <UsersPage />)} />

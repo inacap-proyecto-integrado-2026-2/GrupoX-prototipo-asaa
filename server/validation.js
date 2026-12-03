@@ -1,4 +1,5 @@
 import { httpError } from './firebaseAdmin.js';
+import { normalizeRut } from './rut.js';
 
 const editableFields = ['type','activity','specialty','date','sede','docente','section','place','level','equipment','ppe','environment','controls','risks','stages','executionStaff','observations','far','farList','talkTopic','talkStart','talkDuration','talkDone','loto','paper','attendance','subjectCode','sectionCode','period','sedeCode','areaCode','careerCode','levelCode','jornadaCode','activityCode','templateCode'];
 const textFields = ['activity','specialty','date','sede','docente','section','place','level','observations','farList','talkTopic','talkStart','subjectCode','sectionCode','period','sedeCode','areaCode','careerCode','levelCode','jornadaCode','activityCode','templateCode'];
@@ -30,8 +31,10 @@ export function sanitizeRecord(input = {}, { partial = false } = {}) {
           if (item.reason !== undefined && (typeof item.reason !== 'string' || item.reason.length > 300)) throw httpError(400, 'El motivo de asistencia no es válido (máximo 300 caracteres).');
           if (item.individualTalk !== undefined && typeof item.individualTalk !== 'boolean') throw httpError(400, 'La charla individual no es válida.');
           const individualTalk = item.state === 'Atraso' && item.individualTalk === true;
+          const rut = item.rut ? normalizeRut(item.rut) : '';
+          if (item.rut && !rut) throw httpError(400, `El RUT "${String(item.rut).slice(0, 20)}" de la asistencia no es válido.`);
           return {
-            name: item.name.trim(), ...(item.matricula ? { matricula: item.matricula.trim() } : {}), state: item.state,
+            name: item.name.trim(), ...(rut ? { rut } : {}), ...(item.matricula ? { matricula: item.matricula.trim() } : {}), state: item.state,
             method: ['Registro docente','QR'].includes(item.method) ? item.method : 'Registro docente',
             time: typeof item.time === 'string' && item.time.length <= 40 ? item.time : '',
             // Motivo del registro manual (p. ej. "Sin teléfono") y charla individual entregada a quien llegó atrasado.

@@ -62,7 +62,7 @@ const newRecord = profile => ({
 const stepsPractice = ['Actividad', 'Seguridad', 'Charla y asistencia', 'Revisión'];
 const stepsTheory = ['Actividad', 'Revisión'];
 
-const LATE_TOLERANCE_MINUTES = 15; // igual que server/qr.js
+const LATE_TOLERANCE_MINUTES = 15; // igual que server/attendance.js
 
 export default function RecordFormPage() {
   const { recordId } = useParams();
@@ -88,18 +88,9 @@ export default function RecordFormPage() {
     setLoading(true);
     setError('');
     try {
-      let qrActive = false;
-      try {
-        qrActive = Boolean((await api(`/records/${recordId}/qr`)).session);
-      } catch {
-        /* solo aplica al docente responsable */
-      }
       const result = await api(`/records/${recordId}`);
       setRecord(result.record);
       setDraft(result.record);
-      if (qrActive) {
-        setNotice('Hay una asistencia QR en curso. Finalízala desde la ficha antes de guardar cambios.');
-      }
     } catch (e) {
       if (e.code === 'network_offline' || !navigator.onLine) {
         const cachedList = await getOfflineRecords(profile?.uid);
@@ -166,6 +157,7 @@ export default function RecordFormPage() {
             .filter(s => !known.has(s.matricula))
             .map(s => ({
               name: s.name,
+              rut: s.rut,
               matricula: s.matricula,
               state: 'Pendiente',
               method: 'Registro docente',
@@ -629,7 +621,23 @@ export default function RecordFormPage() {
                 {(draft.attendance || []).map((student, i) => (
                   <div className="student-item" key={student.matricula || `manual-${i}`}>
                   <div className="student-row">
-                    {student.matricula && <span className="student-mat">{student.matricula}</span>}
+                    {student.rut || student.matricula ? (
+                      <span className="student-mat">{student.rut || student.matricula}</span>
+                    ) : (
+                      <input
+                        className="student-rut-input"
+                        maxLength="12"
+                        aria-label="RUT del estudiante"
+                        placeholder="RUT"
+                        value={student.rut || ''}
+                        onChange={e =>
+                          update(
+                            'attendance',
+                            draft.attendance.map((a, j) => (j === i ? { ...a, rut: e.target.value } : a))
+                          )
+                        }
+                      />
+                    )}
                     <input
                       className="student-name-input"
                       maxLength="200"

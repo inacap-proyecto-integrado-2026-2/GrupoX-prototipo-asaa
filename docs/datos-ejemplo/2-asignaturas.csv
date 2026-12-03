@@ -1,0 +1,4 @@
+codigo_sede,cod_area,nombre_area,cod_carrera,nombre_carrera,cod_nivel,nombre_nivel,cod_asignatura,nombre_asignatura
+DEMO,MEC,Mecánica y Metalmecánica,MECIND,Mecánica Industrial,N1,Nivel 1,MEC1010,Soldadura Básica
+DEMO,MEC,Mecánica y Metalmecánica,MECIND,Mecánica Industrial,N1,Nivel 1,MEC1020,Torneado y Fresado
+DEMO,INF,Informática y Telecomunicaciones,INFAUT,Automatización,N1,Nivel 1,INF1010,Automatización Básica

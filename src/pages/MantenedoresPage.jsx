@@ -100,14 +100,14 @@ export default function MantenedoresPage() {
               <h2>{editing.id ? 'Editar' : 'Nuevo'} · {data.resource.label}</h2>
               <div className="form-grid">
                 {fields.map(f => (
-                  <Field key={f.key} label={f.label} required={f.type !== 'items'}>
+                  <Field key={f.key} label={f.label} required={f.type !== 'items' && !f.optional}>
                     {f.type === 'items' ? <ItemsEditor value={editing.values.items} onChange={v => setValue('items', v)} />
                       : f.type === 'select' || f.type === 'ref' ? (
                         <select required disabled={isIdField(f.key)} value={editing.values[f.key]} onChange={e => setValue(f.key, e.target.value)}>
                           <option value="">Selecciona…</option>
                           {(f.type === 'select' ? f.options : data.refOptions[f.ref]).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
-                      ) : <input required maxLength="200" disabled={isIdField(f.key)} value={editing.values[f.key]} onChange={e => setValue(f.key, e.target.value)} />}
+                      ) : <input required={!f.optional} maxLength="200" disabled={isIdField(f.key)} value={editing.values[f.key]} onChange={e => setValue(f.key, e.target.value)} />}
                   </Field>
                 ))}
               </div>

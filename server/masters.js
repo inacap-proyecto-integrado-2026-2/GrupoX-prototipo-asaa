@@ -36,6 +36,7 @@ export const MASTERS = {
       text('nombre_asignatura', 'Nombre de la asignatura'),
       ref('cod_carrera', 'Carrera', 'carreras'),
       code('cod_nivel', 'Nivel (ej. N4)'),
+      text('nombre_nivel', 'Nombre del nivel', { optional: true }),
     ],
   },
   secciones: {
@@ -93,6 +94,7 @@ export function sanitizeMaster(resource, input) {
       continue;
     }
     const value = typeof raw === 'string' ? raw.trim() : '';
+    if (!value && field.optional) continue;
     if (!value) throw httpError(400, `Completa el campo "${field.label}".`);
     if (field.type === 'text') {
       if (value.length > 200) throw httpError(400, `"${field.label}" supera los 200 caracteres.`);

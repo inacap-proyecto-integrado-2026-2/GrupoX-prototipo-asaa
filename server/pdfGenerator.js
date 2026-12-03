@@ -382,6 +382,31 @@ export async function generateRecordPdf(record) {
           { label: 'Identificador Interno Firestore', value: record.id },
           { label: 'Cierre Institucional', value: record.closedAt ? 'Cerrada formalmente con bloqueo de edición' : 'Ficha en preparación' },
         ]);
+
+        // SECTION 6: INFORMES DE ACCIDENTE (solo si la ficha tiene alguno)
+        (record.accidentes || []).forEach((acc, idx) => {
+          drawSectionHeader(`6.${idx + 1} INFORME DE ACCIDENTE`);
+          drawFieldGrid([
+            { label: 'Fecha y hora del suceso', value: String(acc.fechaHora || '').replace('T', ' ') },
+            { label: 'Momento', value: `${acc.momento || '—'} de la actividad` },
+            { label: 'Personas afectadas', value: (acc.involucrados || []).map(p => `${p.nombre} (${p.rut}, ${p.tipo})`).join('; ') || '—' },
+            { label: 'Descripción', value: acc.descripcion },
+            { label: 'Causa probable', value: acc.causaProbable || '—' },
+            { label: 'Medidas inmediatas y derivación', value: acc.medidas },
+            { label: 'Reportado por', value: acc.reportadoPor },
+          ]);
+          const images = [...(acc.fotos || []).map(f => ({ data: f, w: 150, h: 110 })), ...(acc.firma ? [{ data: acc.firma, w: 150, h: 48, caption: 'Firma' }] : [])];
+          images.forEach(img => {
+            const m = /^data:image\/(?:jpeg|png|webp);base64,(.+)$/.exec(img.data || '');
+            if (!m || /webp/.test(img.data.slice(0, 20))) return; // PDFKit no soporta WebP
+            if (doc.y > doc.page.height - img.h - 60) doc.addPage();
+            try {
+              doc.image(Buffer.from(m[1], 'base64'), doc.page.margins.left + 6, doc.y + 2, { fit: [img.w * 2, img.h] });
+              doc.y += img.h + 8;
+              if (img.caption) doc.fillColor(muted).font('Helvetica').fontSize(7.5).text(`${img.caption}: ${acc.reportadoPor || ''}`, doc.page.margins.left + 6, doc.y - 6);
+            } catch { /* imagen dañada: se omite sin romper el PDF */ }
+          });
+        });
       }
 
       // Add Footer & Page Numbers across all buffered pages

@@ -9,6 +9,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import RecordsPage from './pages/RecordsPage.jsx';
 import RecordFormPage from './pages/RecordFormPage.jsx';
 import RecordDetailPage from './pages/RecordDetailPage.jsx';
+import AccidentFormPage from './pages/AccidentFormPage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import AuditPage from './pages/AuditPage.jsx';
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/registros/:recordId/editar" element={<RecordFormPage />} />
         <Route path="/registros/:recordId" element={<RecordDetailPage />} />
         <Route path="/registros/:recordId/asistencia" element={can(profile, 'fichas', 'modificar') ? <ScanAttendancePage /> : <Navigate to="/registros" replace />} />
+        <Route path="/registros/:recordId/accidente" element={can(profile, 'accidentes', 'ingresar') ? <AccidentFormPage /> : <Navigate to="/registros" replace />} />
         <Route path="/registros/:recordId/qr" element={<Navigate to="/registros" replace />} />
         <Route path="/asistencia" element={guard('asistencia', <AttendancePage />)} />
         <Route path="/usuarios" element={<Navigate to="/sistema/usuarios" replace />} />

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Check,
@@ -34,6 +35,8 @@ export default function RecordDetailPage() {
   const { profile } = useAuth();
   const [record, setRecord] = useState(null);
   const [corrections, setCorrections] = useState([]);
+  const [accidents, setAccidents] = useState([]);
+  const [openAccident, setOpenAccident] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
@@ -49,6 +52,9 @@ export default function RecordDetailPage() {
       if (canApprove(profile) || result.record.ownerUid === profile?.uid) {
         const c = await api(`/records/${recordId}/corrections`);
         setCorrections(c.corrections);
+      }
+      if (can(profile, 'accidentes', 'consultar')) {
+        setAccidents((await api(`/records/${recordId}/accidents`).catch(() => ({ accidents: [] }))).accidents);
       }
     } catch (e) {
       if (e.code === 'network_offline' || !navigator.onLine) {
@@ -100,6 +106,11 @@ export default function RecordDetailPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function toggleAccident(id) {
+    if (openAccident?.id === id) { setOpenAccident(null); return; }
+    try { setOpenAccident((await api(`/records/${recordId}/accidents?id=${encodeURIComponent(id)}`)).accident); } catch (e) { setError(e.message); }
   }
 
   async function confirmTalk() {
@@ -401,6 +412,42 @@ export default function RecordDetailPage() {
               <Link className="button secondary full" to={`/registros/${record.id}/asistencia`}>
                 <QrCode size={15} /> Tomar asistencia QR
               </Link>
+            </div>
+          )}
+          {(accidents.length > 0 || (can(profile, 'accidentes', 'ingresar') && record.ownerUid === profile?.uid)) && (
+            <div className="aside-card">
+              <div className="aside-icon">
+                <AlertTriangle size={18} />
+              </div>
+              <strong>Informes de accidente</strong>
+              {can(profile, 'accidentes', 'ingresar') && record.ownerUid === profile?.uid && (
+                <Link className="button secondary full" to={`/registros/${record.id}/accidente`}>
+                  <AlertTriangle size={15} /> Registrar accidente
+                </Link>
+              )}
+              {!accidents.length && <p>No hay informes de accidente en esta ficha.</p>}
+              <div className="accident-list">
+                {accidents.map(a => (
+                  <div className="accident-item" key={a.id}>
+                    <b>{String(a.fechaHora).replace('T', ' ')} · {a.momento}</b>
+                    <span>{(a.involucrados || []).map(p => p.nombre).join(', ')}</span>
+                    <button className="button small secondary" onClick={() => toggleAccident(a.id)}>
+                      {openAccident?.id === a.id ? 'Ocultar' : 'Ver informe'}
+                    </button>
+                    {openAccident?.id === a.id && (
+                      <div className="accident-item">
+                        {(openAccident.involucrados || []).map(p => <span key={p.rut}>{p.nombre} · {p.rut} · {p.tipo}</span>)}
+                        <span><b>Descripción:</b> {openAccident.descripcion}</span>
+                        {openAccident.causaProbable && <span><b>Causa probable:</b> {openAccident.causaProbable}</span>}
+                        <span><b>Medidas:</b> {openAccident.medidas}</span>
+                        <span><b>Reportado por:</b> {openAccident.reportadoPor}</span>
+                        <div>{(openAccident.fotos || []).map((f, i) => <img key={i} src={f} alt={`Foto ${i + 1}`} />)}</div>
+                        {openAccident.firma && <img src={openAccident.firma} alt="Firma" />}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
           {corrections.length > 0 && (

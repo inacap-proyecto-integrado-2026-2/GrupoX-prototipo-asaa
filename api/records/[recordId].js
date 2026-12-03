@@ -1,4 +1,4 @@
-import { assertRecordAccess, requireUser } from '../../server/auth.js';
+import { assertRecordAccess, can, requireUser } from '../../server/auth.js';
 import { audit } from '../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../server/firebaseAdmin.js';
 import { sanitizeRecord } from '../../server/validation.js';
@@ -14,11 +14,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ record: { id: ref.id, ...record } });
     }
     if (req.method === 'PATCH') {
-      if (!['docente','admin','jefatura','coordinacion'].includes(user.role) || record.ownerUid !== user.uid) throw httpError(403, 'Solo el docente responsable puede editar esta ficha.');
+      if (!can(user, 'fichas', 'modificar') || record.ownerUid !== user.uid) throw httpError(403, 'Solo el docente responsable puede editar esta ficha.');
       if (!['open','correction_open'].includes(record.status)) throw httpError(409, 'La ficha no está habilitada para edición.');
-      // Confirmar la charla (solo talkDone) no toca la asistencia, así que se permite durante una sesión QR.
-      const onlyTalkConfirm = record.status === 'open' && req.body && Object.keys(req.body).length === 1 && req.body.talkDone === true;
-      if (record.qrSessionId && !onlyTalkConfirm) throw httpError(409, 'Hay una asistencia QR en curso. Finalízala antes de editar la ficha.');
       const correctionId = req.body?.correctionId;
       if (record.status === 'correction_open') {
         const approvedId = record.approvedCorrectionId;

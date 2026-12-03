@@ -17,6 +17,7 @@ import { api } from '../services/api.js';
 import NominaFields from '../components/NominaFields.jsx';
 import StagesEditor from '../components/StagesEditor.jsx';
 import { useOffline } from '../lib/OfflineContext.jsx';
+import { TEMPLATE_FIELDS, mergeOptions, useFichaCatalog } from '../lib/fichaCatalog.js';
 import { getOfflineRecords, queueOfflineMutation } from '../lib/offlineStore.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -31,6 +32,13 @@ const newRecord = profile => ({
   subjectCode: '',
   sectionCode: '',
   period: '',
+  sedeCode: '',
+  areaCode: '',
+  careerCode: '',
+  levelCode: '',
+  jornadaCode: '',
+  activityCode: '',
+  templateCode: '',
   place: '',
   level: 'Intermedio',
   equipment: [],
@@ -54,7 +62,7 @@ const newRecord = profile => ({
 const stepsPractice = ['Actividad', 'Seguridad', 'Charla y asistencia', 'Revisión'];
 const stepsTheory = ['Actividad', 'Revisión'];
 
-const LATE_TOLERANCE_MINUTES = 15; // igual que server/qr.js
+const LATE_TOLERANCE_MINUTES = 15; // igual que server/attendance.js
 
 export default function RecordFormPage() {
   const { recordId } = useParams();
@@ -80,18 +88,9 @@ export default function RecordFormPage() {
     setLoading(true);
     setError('');
     try {
-      let qrActive = false;
-      try {
-        qrActive = Boolean((await api(`/records/${recordId}/qr`)).session);
-      } catch {
-        /* solo aplica al docente responsable */
-      }
       const result = await api(`/records/${recordId}`);
       setRecord(result.record);
       setDraft(result.record);
-      if (qrActive) {
-        setNotice('Hay una asistencia QR en curso. Finalízala desde la ficha antes de guardar cambios.');
-      }
     } catch (e) {
       if (e.code === 'network_offline' || !navigator.onLine) {
         const cachedList = await getOfflineRecords(profile?.uid);
@@ -183,6 +182,7 @@ export default function RecordFormPage() {
             .filter(s => !known.has(s.matricula))
             .map(s => ({
               name: s.name,
+              rut: s.rut,
               matricula: s.matricula,
               state: 'Pendiente',
               method: 'Registro docente',
@@ -201,6 +201,55 @@ export default function RecordFormPage() {
       active = false;
     };
   }, [rosterKey, loading]);
+
+  const { catalog, failed: catalogFailed } = useFichaCatalog();
+  const activityTypes = catalog?.activityTypes || [];
+  const typeTemplates = (catalog?.templates || []).filter(t => t.activityCode === draft.activityCode);
+  const template = (catalog?.templates || []).find(t => t.code === draft.templateCode);
+  const suggested = useRef({ ppe: [], equipment: [], environment: [], controls: [] });
+
+  // Ficha nueva: con catálogo cargado se parte sin sede/área por defecto, y se propone el área del usuario si es una sola.
+  const catalogApplied = useRef(false);
+  useEffect(() => {
+    if (!catalog?.subjects?.length || recordId || catalogApplied.current) return;
+    catalogApplied.current = true;
+    const myAreas = [...new Set((profile?.especialidades || []).map(c => catalog.careers?.find(x => x.code === c)?.areaCode).filter(Boolean))];
+    const area = myAreas.length === 1 ? catalog.areas.find(a => a.code === myAreas[0]) : null;
+    const sede = area ? catalog.sedes.find(x => x.code === area.sedeCode) : null;
+    setDraft(current => (current.areaCode || current.sedeCode ? current : {
+      ...current, sede: sede?.name || '', sedeCode: sede?.code || '', specialty: area?.name || '', areaCode: area?.code || '',
+    }));
+  }, [catalog, recordId, profile]);
+
+  // Sugiere (premarca) los ítems de la plantilla; quita las sugerencias de la plantilla anterior y respeta lo marcado a mano.
+  function applyTemplate(picked) {
+    const next = { ...draft, templateCode: picked?.code || '' };
+    for (const field of Object.values(TEMPLATE_FIELDS)) {
+      const added = (picked?.items || []).filter(i => TEMPLATE_FIELDS[i.categoria] === field && i.marcado).map(i => i.item);
+      next[field] = [...new Set([...(draft[field] || []).filter(v => !suggested.current[field].includes(v)), ...added])];
+      suggested.current[field] = added;
+    }
+    setDraft(next);
+  }
+  function chooseActivityType(code) {
+    const templates = (catalog?.templates || []).filter(t => t.activityCode === code);
+    // Con una sola plantilla para el tipo, se aplica de inmediato.
+    const only = templates.length === 1 ? templates[0] : null;
+    const next = { ...draft, activityCode: code, templateCode: '' };
+    for (const field of Object.values(TEMPLATE_FIELDS)) {
+      next[field] = (draft[field] || []).filter(v => !suggested.current[field].includes(v));
+      suggested.current[field] = [];
+    }
+    if (only) {
+      for (const field of Object.values(TEMPLATE_FIELDS)) {
+        const added = only.items.filter(i => TEMPLATE_FIELDS[i.categoria] === field && i.marcado).map(i => i.item);
+        next[field] = [...new Set([...next[field], ...added])];
+        suggested.current[field] = added;
+      }
+      next.templateCode = only.code;
+    }
+    setDraft(next);
+  }
 
   const update = (key, value) => setDraft(current => {
     const next = { ...current, [key]: value };
@@ -367,24 +416,30 @@ export default function RecordFormPage() {
                     placeholder="Ej. Medición de circuitos de control"
                   />
                 </Field>
-                <Field label="Especialidad">
-                  <select value={draft.specialty} onChange={e => update('specialty', e.target.value)}>
-                    <option>Electricidad y Electrónica</option>
-                    <option>Automatización y Robótica</option>
-                    <option>Tecnologías de Información y Ciberseguridad</option>
-                    <option>Otra especialidad</option>
-                  </select>
-                </Field>
+                {activityTypes.length > 0 && draft.type === 'Práctica' && (
+                  <>
+                    <Field label="Tipo de actividad">
+                      <select value={draft.activityCode || ''} onChange={e => chooseActivityType(e.target.value)}>
+                        <option value="">Selecciona el tipo de actividad</option>
+                        {activityTypes.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}
+                      </select>
+                    </Field>
+                    <Field label="Plantilla de seguridad">
+                      <select value={draft.templateCode || ''} disabled={!draft.activityCode} onChange={e => applyTemplate(typeTemplates.find(t => t.code === e.target.value))}>
+                        <option value="">{!draft.activityCode ? 'Elige primero el tipo de actividad' : typeTemplates.length ? 'Sin plantilla' : 'No hay plantillas para este tipo'}</option>
+                        {typeTemplates.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}
+                      </select>
+                    </Field>
+                    {template && <p className="nomina-hint">Al elegir la plantilla se marcan como sugeridos los EPP, equipos, condiciones y medidas del paso Seguridad. Puedes ajustarlos.</p>}
+                  </>
+                )}
                 <Field label="Fecha" required>
                   <input type="date" value={draft.date} onChange={e => update('date', e.target.value)} />
-                </Field>
-                <Field label="Sede">
-                  <input maxLength="150" value={draft.sede || ''} onChange={e => update('sede', e.target.value)} />
                 </Field>
                 <Field label="Docente responsable" required>
                   <input maxLength="200" value={draft.docente} readOnly={!recordId} title={!recordId ? 'Se completa con tu usuario' : undefined} onChange={e => update('docente', e.target.value)} />
                 </Field>
-                <NominaFields draft={draft} setDraft={setDraft} />
+                <NominaFields draft={draft} setDraft={setDraft} catalog={catalog} failed={catalogFailed} profile={profile} />
                 <Field label="Sala / taller / laboratorio / terreno" required>
                   <input maxLength="200" value={draft.place} onChange={e => update('place', e.target.value)} />
                 </Field>
@@ -414,21 +469,22 @@ export default function RecordFormPage() {
                 title="Revisión de seguridad"
                 subtitle="Selecciona recursos, condiciones y riesgos que correspondan."
               />
+              {template && <div className="callout info-callout"><Info size={16} /><span>Sugerencias de la plantilla «{template.name}» aplicadas. Revisa y ajusta lo que corresponda.</span></div>}
               <CheckGroup
                 title="Equipos de apoyo"
-                options={equipmentOptions}
+                options={mergeOptions(equipmentOptions, template, 'equipment', draft.equipment)}
                 values={draft.equipment}
                 onToggle={v => toggle('equipment', v)}
               />
               <CheckGroup
                 title="Equipo de protección personal (EPP)"
-                options={ppeOptions}
+                options={mergeOptions(ppeOptions, template, 'ppe', draft.ppe)}
                 values={draft.ppe}
                 onToggle={v => toggle('ppe', v)}
               />
               <CheckGroup
                 title="Condiciones ambientales"
-                options={environmentOptions}
+                options={mergeOptions(environmentOptions, template, 'environment', draft.environment)}
                 values={draft.environment}
                 onToggle={v => toggle('environment', v)}
               />
@@ -440,7 +496,7 @@ export default function RecordFormPage() {
               />
               <CheckGroup
                 title="Medidas de control propuestas"
-                options={controlOptions}
+                options={mergeOptions(controlOptions, template, 'controls', draft.controls)}
                 values={draft.controls}
                 onToggle={v => toggle('controls', v)}
               />
@@ -587,7 +643,23 @@ export default function RecordFormPage() {
                 {(draft.attendance || []).map((student, i) => (
                   <div className="student-item" key={student.matricula || `manual-${i}`}>
                   <div className="student-row">
-                    {student.matricula && <span className="student-mat">{student.matricula}</span>}
+                    {student.rut || student.matricula ? (
+                      <span className="student-mat">{student.rut || student.matricula}</span>
+                    ) : (
+                      <input
+                        className="student-rut-input"
+                        maxLength="12"
+                        aria-label="RUT del estudiante"
+                        placeholder="RUT"
+                        value={student.rut || ''}
+                        onChange={e =>
+                          update(
+                            'attendance',
+                            draft.attendance.map((a, j) => (j === i ? { ...a, rut: e.target.value } : a))
+                          )
+                        }
+                      />
+                    )}
                     <input
                       className="student-name-input"
                       maxLength="200"

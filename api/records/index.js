@@ -1,14 +1,58 @@
-import { canReadAllRecords, requireUser } from '../../server/auth.js';
+import { canReadAllRecords, requirePermission, requireUser } from '../../server/auth.js';
 import { audit } from '../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../server/firebaseAdmin.js';
 import { sanitizeRecord } from '../../server/validation.js';
+import { backfillNumbers, createWithNumber } from '../../server/recordNumbers.js';
+import { filterRecords, groupCompliance, history, options, row, usage } from '../../server/reports.js';
+
+const REPORTS = ['listado', 'cumplimiento', 'uso', 'historial', 'accidentes'];
+
+// Reportes (permiso reportes → Consultar). Se calculan sobre las últimas 500 fichas; "truncado" avisa si hay más.
+async function report(user, q) {
+  if (!REPORTS.includes(q.report)) throw httpError(400, 'Reporte no válido.');
+  const { db } = user;
+  const result = { report: q.report };
+  if (q.report === 'accidentes') {
+    const snap = await db.collection('accidentes').limit(500).get();
+    const items = snap.docs.map(d => { const { fotos = [], firma, ...rest } = d.data(); return { id: d.id, ...rest, createdAt: undefined, fotosCount: fotos.length }; })
+      .filter(a => (!q.desde || a.fechaHora.slice(0, 10) >= q.desde) && (!q.hasta || a.fechaHora.slice(0, 10) <= q.hasta)
+        && (!q.sedeCode || a.sedeCode === q.sedeCode) && (!q.areaCode || a.areaCode === q.areaCode) && (!q.momento || a.momento === q.momento))
+      .sort((a, b) => b.fechaHora.localeCompare(a.fechaHora));
+    result.items = items;
+    result.options = { sedes: [...new Map(snap.docs.map(d => d.data()).filter(a => a.sedeCode).map(a => [a.sedeCode, { value: a.sedeCode, label: a.sede || a.sedeCode }])).values()], areas: [...new Map(snap.docs.map(d => d.data()).filter(a => a.areaCode).map(a => [a.areaCode, { value: a.areaCode, label: a.area || a.areaCode }])).values()] };
+    return result;
+  }
+  const snap = await db.collection('records').orderBy('createdAt', 'desc').limit(500).get();
+  const all = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const records = filterRecords(all, q);
+  result.truncado = snap.size === 500;
+  result.options = options(all);
+  if (q.report === 'listado') result.items = records.map(row).sort((a, b) => b.date.localeCompare(a.date));
+  if (q.report === 'cumplimiento') result.groups = groupCompliance(records, q.por);
+  if (q.report === 'uso') result.uso = usage(records);
+  if (q.report === 'historial') result.items = history(records, q.persona);
+  return result;
+}
+
 
 export default async function handler(req, res) {
   setNoStore(res);
   try {
     const user = await requireUser(req);
+    if (req.method === 'GET' && req.query.report) {
+      requirePermission(user, 'reportes', 'consultar');
+      const result = await report(user, req.query);
+      await audit(user.db, user.FieldValue, { actor: user, action: 'report.view', context: { report: req.query.report } });
+      return res.status(200).json(result);
+    }
+    if (req.method === 'POST' && req.query.action === 'backfill-numbers') {
+      requirePermission(user, 'mantenedores', 'modificar');
+      const result = await backfillNumbers(user.db);
+      await audit(user.db, user.FieldValue, { actor: user, action: 'record.backfill', context: result });
+      return res.status(200).json(result);
+    }
     if (req.method === 'GET') {
-      if (!canReadAllRecords(user) && user.role !== 'docente') throw httpError(403, 'No tienes permiso para consultar fichas.');
+      requirePermission(user, 'fichas', 'consultar');
       const base = user.db.collection('records');
       const scope = canReadAllRecords(user) ? base : base.where('ownerUid', '==', user.uid);
       const query = scope.orderBy('createdAt', 'desc').limit(100);
@@ -20,15 +64,15 @@ export default async function handler(req, res) {
       return res.status(200).json({ records, stats: { total: totalCount.data().count, practice: practiceCount.data().count, open: openCount.data().count, closed: closedCount.data().count } });
     }
     if (req.method === 'POST') {
-      if (!['admin', 'docente', 'jefatura', 'coordinacion'].includes(user.role)) throw httpError(403, 'No tienes permiso para crear fichas.');
+      requirePermission(user, 'fichas', 'ingresar');
       const data = sanitizeRecord(req.body);
       const ref = user.db.collection('records').doc();
       const compact = value => String(value || 'NA').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 8) || 'NA';
       const code = `ASAA-${compact(data.sede)}-${compact(data.place)}-${compact(data.docente)}-${String(data.date).replaceAll('-', '')}-${ref.id.toUpperCase()}`;
       const record = { ...data, code, ownerUid: user.uid, ownerName: user.name, createdBy: user.uid, createdAt: user.FieldValue.serverTimestamp(), updatedAt: user.FieldValue.serverTimestamp(), status: 'open' };
-      await ref.create(record);
-      await audit(user.db, user.FieldValue, { actor: user, action: 'record.create', recordId: ref.id, context: { code, type: data.type } });
-      return res.status(201).json({ record: { ...record, id: ref.id, createdAt: null, updatedAt: null } });
+      const numero = await createWithNumber(user.db, ref, record);
+      await audit(user.db, user.FieldValue, { actor: user, action: 'record.create', recordId: ref.id, context: { code, numero, type: data.type } });
+      return res.status(201).json({ record: { ...record, numero, id: ref.id, createdAt: null, updatedAt: null } });
     }
     return methodNotAllowed(res, ['GET', 'POST']);
   } catch (error) { return publicError(res, error); }

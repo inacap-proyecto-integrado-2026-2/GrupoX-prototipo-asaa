@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Check,
@@ -18,6 +19,7 @@ import { useAuth } from '../auth/AuthProvider.jsx';
 import { canCreateRecords } from '../lib/permissions.js';
 import { ErrorState, LoadingScreen, PageTitle } from '../components/Feedback.jsx';
 import { api, apiDownload } from '../services/api.js';
+import { can } from '../lib/permissions.js';
 import { getOfflineRecords } from '../lib/offlineStore.js';
 
 const formatDate = value =>
@@ -28,13 +30,15 @@ const formatDate = value =>
         year: 'numeric',
       })
     : '—';
-const canApprove = role => ['admin', 'jefatura', 'coordinacion'].includes(role);
+const canApprove = profile => can(profile, 'correcciones', 'modificar');
 
 export default function RecordDetailPage() {
   const { recordId } = useParams();
   const { profile } = useAuth();
   const [record, setRecord] = useState(null);
   const [corrections, setCorrections] = useState([]);
+  const [accidents, setAccidents] = useState([]);
+  const [openAccident, setOpenAccident] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
@@ -47,9 +51,12 @@ export default function RecordDetailPage() {
     try {
       const result = await api(`/records/${recordId}`);
       setRecord(result.record);
-      if (canApprove(profile?.role) || result.record.ownerUid === profile?.uid) {
+      if (canApprove(profile) || result.record.ownerUid === profile?.uid) {
         const c = await api(`/records/${recordId}/corrections`);
         setCorrections(c.corrections);
+      }
+      if (can(profile, 'accidentes', 'consultar')) {
+        setAccidents((await api(`/records/${recordId}/accidents`).catch(() => ({ accidents: [] }))).accidents);
       }
     } catch (e) {
       if (e.code === 'network_offline' || !navigator.onLine) {
@@ -64,7 +71,7 @@ export default function RecordDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [recordId, profile?.role, profile?.uid]);
+  }, [recordId, profile, profile?.uid]);
 
   useEffect(() => {
     load();
@@ -103,6 +110,11 @@ export default function RecordDetailPage() {
     }
   }
 
+  async function toggleAccident(id) {
+    if (openAccident?.id === id) { setOpenAccident(null); return; }
+    try { setOpenAccident((await api(`/records/${recordId}/accidents?id=${encodeURIComponent(id)}`)).accident); } catch (e) { setError(e.message); }
+  }
+
   async function confirmTalk() {
     setBusy(true);
     setError('');
@@ -135,7 +147,7 @@ export default function RecordDetailPage() {
     if (
       !window.confirm(
         `¿Cerrar la ficha?${
-          record.qrSessionId ? ' La asistencia QR en curso se finalizará.' : ''
+          ''
         } Después solo se podrá modificar mediante una solicitud de corrección.`
       )
     )
@@ -209,7 +221,7 @@ export default function RecordDetailPage() {
       {error && <div className="form-error inline-error">{error}</div>}
       {message && <div className="form-success">{message}</div>}
       <PageTitle
-        eyebrow={record.code || record.id}
+        eyebrow={record.numero ? `Ficha ${record.numero}` : record.code || record.id}
         title={record.activity}
         subtitle={`${record.section || 'Sin sección'} · ${record.place || 'Sin lugar'} · ${formatDate(record.date)}`}
         action={
@@ -221,7 +233,7 @@ export default function RecordDetailPage() {
             )}
             {record.status === 'open' &&
               record.ownerUid === profile?.uid &&
-              ['docente', 'admin'].includes(profile?.role) && (
+              can(profile, 'fichas', 'modificar') && (
                 <button className="button primary" disabled={busy} onClick={closeRecord}>
                   <LockKeyhole size={16} /> Cerrar ficha
                 </button>
@@ -418,6 +430,54 @@ export default function RecordDetailPage() {
               </div>
             )}
           </div>
+          {record.type === 'Práctica' && record.status === 'open' && record.ownerUid === profile?.uid && (
+            <div className="aside-card">
+              <div className="aside-icon">
+                <QrCode size={18} />
+              </div>
+              <strong>Asistencia con QR</strong>
+              <p>Escanea con la cámara el QR de la cédula o de la credencial digital INACAP de cada estudiante; la asistencia queda vinculada por RUT.</p>
+              <Link className="button secondary full" to={`/registros/${record.id}/asistencia`}>
+                <QrCode size={15} /> Tomar asistencia QR
+              </Link>
+            </div>
+          )}
+          {(accidents.length > 0 || (can(profile, 'accidentes', 'ingresar') && record.ownerUid === profile?.uid)) && (
+            <div className="aside-card">
+              <div className="aside-icon">
+                <AlertTriangle size={18} />
+              </div>
+              <strong>Informes de accidente</strong>
+              {can(profile, 'accidentes', 'ingresar') && record.ownerUid === profile?.uid && (
+                <Link className="button secondary full" to={`/registros/${record.id}/accidente`}>
+                  <AlertTriangle size={15} /> Registrar accidente
+                </Link>
+              )}
+              {!accidents.length && <p>No hay informes de accidente en esta ficha.</p>}
+              <div className="accident-list">
+                {accidents.map(a => (
+                  <div className="accident-item" key={a.id}>
+                    <b>{String(a.fechaHora).replace('T', ' ')} · {a.momento}</b>
+                    <span>{(a.involucrados || []).map(p => p.nombre).join(', ')}</span>
+                    <button className="button small secondary" onClick={() => toggleAccident(a.id)}>
+                      {openAccident?.id === a.id ? 'Ocultar' : 'Ver informe'}
+                    </button>
+                    {openAccident?.id === a.id && (
+                      <div className="accident-item">
+                        {(openAccident.involucrados || []).map(p => <span key={p.rut}>{p.nombre} · {p.rut} · {p.tipo}</span>)}
+                        <span><b>Descripción:</b> {openAccident.descripcion}</span>
+                        {openAccident.causaProbable && <span><b>Causa probable:</b> {openAccident.causaProbable}</span>}
+                        <span><b>Medidas:</b> {openAccident.medidas}</span>
+                        <span><b>Reportado por:</b> {openAccident.reportadoPor}</span>
+                        <div>{(openAccident.fotos || []).map((f, i) => <img key={i} src={f} alt={`Foto ${i + 1}`} />)}</div>
+                        {openAccident.firma && <img src={openAccident.firma} alt="Firma" />}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {corrections.length > 0 && (
             <div className="aside-card">
               <div className="aside-icon muted-icon">
@@ -429,7 +489,7 @@ export default function RecordDetailPage() {
                   <li key={c.id}>
                     <b>{c.status === 'pending' ? 'Pendiente' : c.status === 'approved' ? 'Aprobada' : 'Rechazada'}</b>
                     <span>{c.reason}</span>
-                    {canApprove(profile?.role) && c.status === 'pending' && (
+                    {canApprove(profile) && c.status === 'pending' && (
                       <div className="decision-buttons">
                         <button disabled={busy} className="button small primary" onClick={() => decide(c.id, 'approved')}>
                           <Check size={13} /> Aprobar

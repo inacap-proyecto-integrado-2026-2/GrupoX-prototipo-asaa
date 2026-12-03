@@ -51,3 +51,72 @@
 .flow-btn.neutral{background:#fff;color:#4f5661;border-color:#e2e5e9}
 .flow-btn.neutral:hover{background:#f8f9fa;border-color:#d4d8de}
 @media print{.flow-actions{display:none!important}}
+
+.master-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.master-tab{border:1px solid #e2e5e9;background:#fff;color:#4f5661;border-radius:7px;padding:6px 11px;font-size:12px}
+.master-tab.active{background:var(--red);border-color:var(--red);color:#fff}
+.master-form{margin-bottom:14px}.master-form h2{margin:0 0 12px;font-size:15px}
+.master-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.master-scroll{overflow-x:auto}
+.master-table{width:100%;border-collapse:collapse;font-size:12px}
+.master-table th,.master-table td{text-align:left;padding:9px 13px;border-bottom:1px solid #eff0f2;white-space:nowrap}
+.master-table th{font-size:10px;color:#7b818b;font-weight:600}
+.master-actions{text-align:right!important}
+.master-items{display:grid;gap:8px}
+.master-item-row{display:grid;grid-template-columns:160px 1fr auto auto;gap:8px;align-items:center}
+.master-check{display:flex;align-items:center;gap:5px;font-size:11px}
+.user-table-head .button{margin-left:auto}
+@media (max-width:640px){.master-item-row{grid-template-columns:1fr auto}.master-item-row select,.master-item-row input[type=text],.master-item-row input:not([type]){grid-column:1/-1}}
+
+.subject-picked{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #e2e5e9;border-radius:7px;background:#f8f9fa;font-size:12px}
+.subject-results{list-style:none;margin:6px 0 0;padding:0;border:1px solid #e8eaee;border-radius:7px;background:#fff;max-height:220px;overflow:auto}
+.subject-results button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;font-size:12px;border-bottom:1px solid #f0f1f3}
+.subject-results button:hover{background:#f8f9fa}
+.subject-results small{display:block;color:#7b818b;font-size:10px}
+.subject-empty{padding:9px 10px;font-size:11px;color:#7b818b}
+
+.profiles-layout{display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start}
+.profiles-list{overflow:hidden}
+.profile-item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #eff0f2;background:#fff;padding:10px 13px;font-size:12px}
+.profile-item span{display:block;font-size:10px;color:#7b818b;margin-top:2px}
+.profile-item.active,.profile-item:hover{background:#f8f9fa}
+.profile-item.active{box-shadow:inset 3px 0 0 var(--red)}
+.profile-editor h2{margin:0 0 12px;font-size:15px}
+.permission-matrix td,.permission-matrix th{text-align:center}.permission-matrix td:first-child,.permission-matrix th:first-child{text-align:left;white-space:normal;min-width:220px}
+.permission-matrix small{color:#7b818b;font-size:10px}
+.user-careers{border:1px solid #e8eaee;border-radius:7px;margin:12px 0;padding:8px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}
+.user-careers legend{font-size:11px;color:#4f5661;padding:0 6px}
+@media (max-width:860px){.profiles-layout{grid-template-columns:1fr}}
+
+.scan-layout{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:14px;align-items:start}
+.scan-card{background:#fff;border:1px solid #eaecf0;border-radius:9px;box-shadow:var(--shadow);padding:12px;display:grid;gap:10px}
+.scan-video{position:relative;aspect-ratio:4/3;background:#111;border-radius:8px;overflow:hidden}
+.scan-video video{width:100%;height:100%;object-fit:cover}
+.scan-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;color:#fff;font-size:12px}
+.scan-frame{position:absolute;inset:18%;border:2px solid rgba(255,255,255,.85);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.25)}
+.scan-feedback{padding:9px 11px;border-radius:7px;font-size:12px;font-weight:600}
+.scan-feedback.ok{background:#eaf6ef;color:#15804b}.scan-feedback.warn{background:#fff7e6;color:#a35f05}.scan-feedback.error{background:#fdecee;color:#b3001a}
+.scan-pending,.scan-manual{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.scan-pending input,.scan-manual input{flex:1;min-width:150px}
+.scan-person{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;border-bottom:1px solid #eff0f2;font-size:12px}
+.scan-person span:not(.scan-state){display:block;font-size:10px;color:#7b818b}
+.scan-state{font-size:10px;font-weight:700;padding:3px 8px;border-radius:99px;background:#f1f2f4;color:#4f5661}
+.scan-state.presente{background:#eaf6ef;color:#15804b}.scan-state.atraso{background:#fff7e6;color:#a35f05}.scan-state.ausente{background:#fdecee;color:#b3001a}
+.student-rut-input{width:110px}
+.attendance-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:0 0 14px}
+@media (max-width:860px){.scan-layout{grid-template-columns:1fr}}
+
+.accident-form{display:grid;gap:14px;max-width:760px}
+.accident-form fieldset{border:1px solid #eaecf0;border-radius:9px;background:#fff;padding:12px 14px;display:grid;gap:10px;min-width:0}
+.accident-form legend{font-weight:700;font-size:13px;padding:0 6px}
+.accident-form label{display:grid;gap:4px;font-size:12px;font-weight:600}
+.accident-moments{display:flex;flex-wrap:wrap;gap:14px}.accident-moments label{display:flex;align-items:center;gap:6px}
+.accident-person{display:grid;grid-template-columns:150px 1fr 120px auto;gap:8px;align-items:center}
+.accident-photos{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}.accident-photos img{width:130px;height:96px;object-fit:cover;border-radius:6px;display:block;margin-bottom:4px}
+.sign-pad{display:grid;gap:6px;justify-items:start}.sign-pad canvas{width:100%;max-width:500px;aspect-ratio:500/160;border:1px dashed #98a2b3;border-radius:8px;background:#fff;touch-action:none}
+.accident-list{display:grid;gap:10px}.accident-item{border:1px solid #eaecf0;border-radius:8px;padding:10px 12px;display:grid;gap:6px;font-size:12px}
+.accident-item img{max-width:160px;border-radius:6px;margin-right:6px}
+@media (max-width:640px){.accident-person{grid-template-columns:1fr}}
+
+.report-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.report-table{overflow-x:auto}.report-table table{width:100%;border-collapse:collapse;font-size:12px}.report-table th,.report-table td{padding:7px 9px;border-bottom:1px solid #eaecf0;text-align:left;vertical-align:top}.report-table th{background:#f7f8fa;white-space:nowrap}

@@ -24,7 +24,9 @@ export default async function handler(req, res) {
     const { ref, record } = await assertRecordAccess(user, recordId);
 
     // Generate real server-side PDF document
-    const pdfBuffer = await generateRecordPdf({ id: ref.id, ...record });
+    const accidentSnap = await user.db.collection('accidentes').where('recordId', '==', ref.id).limit(20).get();
+    const accidentes = accidentSnap.docs.map(d => d.data()).sort((a, b) => String(a.fechaHora).localeCompare(String(b.fechaHora)));
+    const pdfBuffer = await generateRecordPdf({ id: ref.id, ...record, accidentes });
 
     // Update archival metadata in Firestore
     await ref.update({

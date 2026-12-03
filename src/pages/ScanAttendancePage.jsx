@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, CameraOff, ScanLine } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ErrorState, LoadingScreen, PageTitle } from '../components/Feedback.jsx';
+import { api } from '../services/api.js';
+import { extractRun } from '../lib/rut.js';
+
+const REPEAT_MS = 4000; // el mismo QR no se vuelve a enviar mientras sigue frente a la cámara
+
+// Toma de asistencia: el docente escanea con la cámara el QR de la cédula o credencial digital del estudiante.
+export default function ScanAttendancePage() {
+  const { recordId } = useParams();
+  const [record, setRecord] = useState(null);
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState(null); // { tone: 'ok' | 'warn' | 'error', text }
+  const [pending, setPending] = useState(null); // persona escaneada que no está en la nómina
+  const [camera, setCamera] = useState('starting'); // starting | on | error
+  const [cameraError, setCameraError] = useState('');
+  const [manualRut, setManualRut] = useState('');
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const busyRef = useRef(false);
+  const lastRef = useRef({ value: '', at: 0 });
+  const handleCodeRef = useRef(() => {});
+
+  const load = useCallback(async () => {
+    setError('');
+    try { setRecord((await api(`/records/${recordId}`)).record); } catch (e) { setError(e.message); }
+  }, [recordId]);
+  useEffect(() => { load(); }, [load]);
+
+  const submit = useCallback(async payload => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      const result = await api(`/records/${recordId}/attendance`, { method: 'POST', body: payload });
+      setRecord(current => ({ ...current, attendance: result.attendance }));
+      if (result.status === 'not_in_roster') { setPending({ rut: result.rut, name: result.name || '' }); setFeedback({ tone: 'warn', text: `${result.rut} no está en la nómina de esta ficha.` }); return; }
+      setPending(null);
+      if (result.status === 'already') setFeedback({ tone: 'warn', text: `${result.name} ya estaba registrado (${result.state}).` });
+      else { setFeedback({ tone: 'ok', text: `${result.name}: ${result.state}` }); navigator.vibrate?.(80); }
+    } catch (e) {
+      setFeedback({ tone: 'error', text: e.message });
+    } finally { busyRef.current = false; }
+  }, [recordId]);
+
+  handleCodeRef.current = raw => {
+    const now = Date.now();
+    if (raw === lastRef.current.value && now - lastRef.current.at < REPEAT_MS) return;
+    lastRef.current = { value: raw, at: now };
+    const run = extractRun(raw);
+    // Sin RUN reconocible se prueba como código de credencial digital; el contenido del QR no se guarda ni se muestra.
+    submit(run ? { rut: run } : { codigo: raw.slice(0, 200) });
+  };
+
+  useEffect(() => {
+    let stream; let frame; let stopped = false;
+    (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador no permite usar la cámara. Escribe el RUT a mano.');
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        if (stopped) { stream.getTracks().forEach(t => t.stop()); return; }
+        const video = videoRef.current;
+        video.srcObject = stream;
+        await video.play();
+        const jsQR = (await import('jsqr')).default;
+        setCamera('on');
+        const canvas = canvasRef.current;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        let last = 0;
+        const tick = time => {
+          if (stopped) return;
+          frame = requestAnimationFrame(tick);
+          if (time - last < 120 || video.readyState < 2 || !video.videoWidth) return;
+          last = time;
+          const scale = Math.min(1, 640 / video.videoWidth);
+          canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const image = context.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(image.data, image.width, image.height, { inversionAttempts: 'dontInvert' });
+          if (code?.data) handleCodeRef.current(code.data);
+        };
+        frame = requestAnimationFrame(tick);
+      } catch (e) {
+        if (stopped) return;
+        setCamera('error');
+        setCameraError(e?.name === 'NotAllowedError' ? 'No diste permiso para usar la cámara. Actívalo en el navegador o escribe el RUT a mano.' : e?.message || 'No se pudo iniciar la cámara.');
+      }
+    })();
+    return () => { stopped = true; cancelAnimationFrame(frame); stream?.getTracks().forEach(t => t.stop()); };
+  }, []);
+
+  if (error && !record) return <ErrorState error={error} onRetry={load} />;
+  if (!record) return <LoadingScreen />;
+  const people = record.attendance || [];
+  const count = state => people.filter(p => p.state === state).length;
+  const editable = ['open', 'correction_open'].includes(record.status);
+
+  return <>
+    <div className="flow-top"><Link className="back-link" to={`/registros/${recordId}`}><ArrowLeft size={17} /> Volver a la ficha</Link></div>
+    <PageTitle eyebrow={record.code || recordId} title="Asistencia con QR" subtitle="Escanea el QR de la cédula de identidad o de la credencial digital INACAP de cada estudiante." />
+    {!editable && <div className="form-error inline-error">Esta ficha ya no admite asistencia. Pide una corrección si hay que cambiarla.</div>}
+    <div className="scan-layout">
+      <section className="scan-card">
+        <div className="scan-video">
+          <video ref={videoRef} playsInline muted aria-label="Vista de la cámara" />
+          <canvas ref={canvasRef} hidden />
+          {camera === 'starting' && <div className="scan-overlay"><ScanLine size={22} /> Iniciando cámara…</div>}
+          {camera === 'error' && <div className="scan-overlay"><CameraOff size={22} /> {cameraError}</div>}
+          {camera === 'on' && <div className="scan-frame" aria-hidden />}
+        </div>
+        {feedback && <div className={`scan-feedback ${feedback.tone}`} role="status">{feedback.text}</div>}
+        {pending && editable && (
+          <form className="scan-pending" onSubmit={e => { e.preventDefault(); submit({ rut: pending.rut, add: true, name: pending.name }); }}>
+            <strong>{pending.rut}</strong>
+            <input required maxLength="200" placeholder="Nombre de la persona" value={pending.name} onChange={e => setPending(p => ({ ...p, name: e.target.value }))} />
+            <button className="button primary">Agregar a la asistencia</button>
+            <button type="button" className="button secondary" onClick={() => setPending(null)}>Cancelar</button>
+          </form>
+        )}
+        <form className="scan-manual" onSubmit={e => { e.preventDefault(); if (manualRut.trim()) { submit({ rut: manualRut.trim() }); setManualRut(''); } }}>
+          <input aria-label="RUT" value={manualRut} onChange={e => setManualRut(e.target.value)} placeholder="¿No escanea? Escribe el RUT: 12.345.678-5" disabled={!editable} />
+          <button className="button secondary" disabled={!editable || !manualRut.trim()}>Marcar</button>
+        </form>
+      </section>
+      <section className="table-card scan-list">
+        <div className="user-table-head"><strong>Nómina</strong><span>{count('Presente')} presentes · {count('Atraso')} atrasos · {count('Pendiente')} pendientes</span></div>
+        {people.map((p, i) => (
+          <div className="scan-person" key={`${p.rut || p.matricula || 'p'}-${i}`}>
+            <div><strong>{p.name || 'Sin nombre'}</strong><span>{p.rut || p.matricula || 'sin RUT'}</span></div>
+            <span className={`scan-state ${p.state.toLowerCase()}`}>{p.state}</span>
+          </div>
+        ))}
+        {!people.length && <p className="muted" style={{ padding: 14 }}>La ficha no tiene nómina. Escanea a los estudiantes para agregarlos.</p>}
+      </section>
+    </div>
+  </>;
+}

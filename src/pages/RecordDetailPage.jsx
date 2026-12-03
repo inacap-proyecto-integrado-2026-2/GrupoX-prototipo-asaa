@@ -44,6 +44,7 @@ export default function RecordDetailPage() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -144,14 +145,11 @@ export default function RecordDetailPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (
-      !window.confirm(
-        `¿Cerrar la ficha?${
-          ''
-        } Después solo se podrá modificar mediante una solicitud de corrección.`
-      )
-    )
-      return;
+    setConfirmClose(true);
+  }
+
+  async function doClose() {
+    setConfirmClose(false);
     setBusy(true);
     try {
       await api(`/records/${recordId}/close`, { method: 'POST', body: {} });
@@ -196,8 +194,8 @@ export default function RecordDetailPage() {
 
   const talkDone = Boolean(record.talkDone);
   const attended = (record.attendance || []).some(a => ['Presente', 'Atraso'].includes(a.state));
-  const attendanceStage = attended ? 'done' : record.qrSessionId ? 'progress' : 'pending';
-  const attendanceLabel = attended ? 'Asistencia tomada' : record.qrSessionId ? 'Asistencia en curso' : 'Tomar asistencia';
+  const attendanceStage = attended ? 'done' : 'pending';
+  const attendanceLabel = attended ? 'Asistencia tomada' : 'Tomar asistencia';
   const editable = record.ownerUid === profile?.uid && ['open', 'correction_open'].includes(record.status);
   const label =
     {
@@ -218,6 +216,13 @@ export default function RecordDetailPage() {
           {label}
         </span>
       </div>
+      {confirmClose && (
+        <div className="callout info-callout confirm-close">
+          <span>¿Cerrar la ficha? Después solo se podrá modificar mediante una solicitud de corrección.</span>
+          <button className="button small primary" disabled={busy} onClick={doClose}>Sí, cerrar</button>
+          <button className="button small secondary" onClick={() => setConfirmClose(false)}>Cancelar</button>
+        </div>
+      )}
       {error && <div className="form-error inline-error">{error}</div>}
       {message && <div className="form-success">{message}</div>}
       <PageTitle
@@ -256,7 +261,7 @@ export default function RecordDetailPage() {
             <div className="flow-actions">
               {record.type === 'Práctica' &&
                 (record.status === 'open' && record.ownerUid === profile?.uid ? (
-                  <Link className={`button flow-btn ${attendanceStage}`} to={`/registros/${record.id}/qr`}>
+                  <Link className={`button flow-btn ${attendanceStage}`} to={`/registros/${record.id}/asistencia`}>
                     <QrCode size={15} /> {attendanceLabel}
                   </Link>
                 ) : (
@@ -430,18 +435,6 @@ export default function RecordDetailPage() {
               </div>
             )}
           </div>
-          {record.type === 'Práctica' && record.status === 'open' && record.ownerUid === profile?.uid && (
-            <div className="aside-card">
-              <div className="aside-icon">
-                <QrCode size={18} />
-              </div>
-              <strong>Asistencia con QR</strong>
-              <p>Escanea con la cámara el QR de la cédula o de la credencial digital INACAP de cada estudiante; la asistencia queda vinculada por RUT.</p>
-              <Link className="button secondary full" to={`/registros/${record.id}/asistencia`}>
-                <QrCode size={15} /> Tomar asistencia QR
-              </Link>
-            </div>
-          )}
           {(accidents.length > 0 || (can(profile, 'accidentes', 'ingresar') && record.ownerUid === profile?.uid)) && (
             <div className="aside-card">
               <div className="aside-icon">

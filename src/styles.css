@@ -120,3 +120,5 @@
 
 .report-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .report-table{overflow-x:auto}.report-table table{width:100%;border-collapse:collapse;font-size:12px}.report-table th,.report-table td{padding:7px 9px;border-bottom:1px solid #eaecf0;text-align:left;vertical-align:top}.report-table th{background:#f7f8fa;white-space:nowrap}
+
+.confirm-close{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}.confirm-close span{flex:1;min-width:220px}

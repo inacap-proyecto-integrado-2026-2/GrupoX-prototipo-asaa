@@ -1,21 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Field } from './RecordFields.jsx';
-import { api } from '../services/api.js';
+import { searchKey } from '../lib/fichaCatalog.js';
 
 const sectionKey = (sectionCode, period) => `${sectionCode}|${period}`;
+const legacySpecialties = ['Electricidad y Electrónica', 'Automatización y Robótica', 'Tecnologías de Información y Ciberseguridad', 'Otra especialidad'];
 
-// Asignatura, sección y período de la ficha, elegidos desde la nómina importada.
+// Sede, área, carrera, nivel, jornada, asignatura y sección de la ficha, elegidos en cascada desde los datos importados.
+// Todos los filtros son opcionales: se puede buscar la asignatura directamente por código o nombre.
 // Si aún no hay datos importados (o el catálogo no carga), vuelve a campos de texto.
-export default function NominaFields({ draft, setDraft }) {
-  const [catalog, setCatalog] = useState(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    api('/imports').then(result => active && setCatalog(result)).catch(() => active && setFailed(true));
-    return () => { active = false; };
-  }, []);
-
+export default function NominaFields({ draft, setDraft, catalog, failed, profile }) {
+  const [query, setQuery] = useState('');
   const set = changes => setDraft(current => ({ ...current, ...changes }));
   const subjectCode = draft.subjectCode || '';
   const sectionValue = draft.sectionCode && draft.period ? sectionKey(draft.sectionCode, draft.period) : '';
@@ -24,52 +18,120 @@ export default function NominaFields({ draft, setDraft }) {
 
   if (failed || !catalog.subjects.length) {
     return <>
-      <Field label="Código de asignatura (nómina)"><input maxLength="80" value={subjectCode} onChange={e => set({ subjectCode: e.target.value.trim() })} placeholder="Ej. ELEC101"/></Field>
-      <Field label="Sección (nómina)"><input maxLength="80" value={draft.sectionCode || ''} onChange={e => set({ sectionCode: e.target.value.trim() })} placeholder="Ej. 001"/></Field>
+      <Field label="Sede"><input maxLength="150" value={draft.sede || ''} onChange={e => set({ sede: e.target.value })}/></Field>
+      <Field label="Especialidad">
+        <select value={draft.specialty} onChange={e => set({ specialty: e.target.value })}>{legacySpecialties.map(s => <option key={s}>{s}</option>)}</select>
+      </Field>
+      <Field label="Código de asignatura (nómina)"><input maxLength="80" value={subjectCode} onChange={e => set({ subjectCode: e.target.value.trim() })} placeholder="Ej. EEL401"/></Field>
+      <Field label="Sección (nómina)"><input maxLength="80" value={draft.sectionCode || ''} onChange={e => set({ sectionCode: e.target.value.trim() })} placeholder="Ej. C1"/></Field>
       <Field label="Período (nómina)"><input maxLength="80" value={draft.period || ''} onChange={e => set({ period: e.target.value.trim() })} placeholder="Ej. 2026-2"/></Field>
-      <p className="nomina-hint">{failed ? 'No se pudo cargar la nómina; escribe los códigos manualmente.' : 'Aún no hay asignaturas importadas. Un administrador puede cargarlas en “Importar datos”.'}</p>
+      <p className="nomina-hint">{failed ? 'No se pudo cargar el catálogo; escribe los códigos manualmente.' : 'Aún no hay asignaturas importadas. Un administrador puede cargarlas en “Importar datos”.'}</p>
     </>;
   }
 
-  const subjects = catalog.subjects;
-  const subjectSections = catalog.sections.filter(s => s.subjectCode === subjectCode);
-  const unknownSubject = subjectCode && !subjects.some(s => s.code === subjectCode);
-  const unknownSection = sectionValue && !subjectSections.some(s => sectionKey(s.sectionCode, s.period) === sectionValue);
-  const subjectName = code => subjects.find(s => s.code === code)?.name || code;
-  const label = (code, section) => `${code} ${subjectName(code)} · Sección ${section.sectionCode}`;
+  const { subjects, sections, sedes = [], areas = [], careers = [], jornadas = [] } = catalog;
+  // Áreas a las que pertenece el usuario (por sus especialidades): si es una sola, se propone como filtro.
+  const myAreas = [...new Set((profile?.especialidades || []).map(c => careers.find(x => x.code === c)?.areaCode).filter(Boolean))];
 
-  function chooseSubject(code) {
-    const options = catalog.sections.filter(s => s.subjectCode === code);
-    const only = options.length === 1 ? options[0] : null;
-    const subject = subjects.find(s => s.code === code);
+  const areaOptions = areas.filter(a => !draft.sedeCode || a.sedeCode === draft.sedeCode);
+  const careerOptions = careers.filter(c => !draft.areaCode || c.areaCode === draft.areaCode).filter(c => !draft.sedeCode || areas.find(a => a.code === c.areaCode)?.sedeCode === draft.sedeCode);
+  const levelOptions = [...new Set(subjects.filter(s => !draft.careerCode || s.careerCode === draft.careerCode).map(s => s.level).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  const jornadaOptions = jornadas.filter(j => sections.some(s => s.jornada === j.code));
+
+  const subjectMatches = subject =>
+    (!draft.sedeCode || subject.sedeCode === draft.sedeCode) && (!draft.areaCode || subject.areaCode === draft.areaCode) &&
+    (!draft.careerCode || subject.careerCode === draft.careerCode) && (!draft.levelCode || subject.level === draft.levelCode) &&
+    (!draft.jornadaCode || sections.some(s => s.subjectCode === subject.code && s.jornada === draft.jornadaCode));
+  const filtered = subjects.filter(subjectMatches);
+  const q = searchKey(query);
+  const results = (q ? filtered.filter(s => searchKey(s.code).includes(q) || searchKey(s.name).includes(q)) : filtered).slice(0, 8);
+
+  const chosen = subjects.find(s => s.code === subjectCode);
+  const subjectSections = sections.filter(s => s.subjectCode === subjectCode && (!draft.jornadaCode || s.jornada === draft.jornadaCode));
+  const unknownSection = sectionValue && !subjectSections.some(s => sectionKey(s.sectionCode, s.period) === sectionValue);
+  const label = (code, section) => `${code} ${subjects.find(s => s.code === code)?.name || code} · Sección ${section.sectionCode}`;
+  // Una misma sección puede existir en dos jornadas: se ofrece una sola opción por sección/período.
+  const uniqueSections = [...new Map(subjectSections.map(s => [sectionKey(s.sectionCode, s.period), s])).values()];
+
+  const nameOf = (list, code) => list.find(x => x.code === code)?.name || '';
+  const chooseSede = code => set({ sedeCode: code, sede: nameOf(sedes, code), areaCode: '', careerCode: '', specialty: '' });
+  const chooseArea = code => set({ areaCode: code, specialty: nameOf(areas, code), careerCode: '' });
+
+  function chooseSubject(subject) {
+    const options = sections.filter(s => s.subjectCode === subject.code);
+    const only = new Set(options.map(s => sectionKey(s.sectionCode, s.period))).size === 1 ? options[0] : null;
     set({
-      subjectCode: code,
+      subjectCode: subject.code,
       sectionCode: only?.sectionCode || '',
       period: only?.period || '',
-      ...(only ? { section: label(code, only) } : {}),
-      ...(subject?.sede && !draft.sede ? { sede: subject.sede } : {}),
+      ...(only ? { section: label(subject.code, only) } : {}),
+      // La asignatura completa los filtros que estaban vacíos.
+      sedeCode: draft.sedeCode || subject.sedeCode, sede: draft.sede || subject.sede,
+      areaCode: draft.areaCode || subject.areaCode, specialty: draft.areaCode ? draft.specialty : nameOf(areas, subject.areaCode) || draft.specialty,
+      careerCode: draft.careerCode || subject.careerCode, levelCode: draft.levelCode || subject.level,
     });
+    setQuery('');
   }
+  const clearSubject = () => set({ subjectCode: '', sectionCode: '', period: '', section: '' });
 
   function chooseSection(value) {
-    const chosen = subjectSections.find(s => sectionKey(s.sectionCode, s.period) === value);
-    if (!chosen) { set({ sectionCode: '', period: '' }); return; }
-    set({ sectionCode: chosen.sectionCode, period: chosen.period, section: label(subjectCode, chosen) });
+    const picked = uniqueSections.find(s => sectionKey(s.sectionCode, s.period) === value);
+    if (!picked) { set({ sectionCode: '', period: '' }); return; }
+    set({ sectionCode: picked.sectionCode, period: picked.period, section: label(subjectCode, picked), jornadaCode: draft.jornadaCode || (new Set(subjectSections.filter(s => sectionKey(s.sectionCode, s.period) === value).map(s => s.jornada)).size === 1 ? picked.jornada : '') });
   }
 
   return <>
-    <Field label="Asignatura (nómina)">
-      <select value={subjectCode} onChange={e => chooseSubject(e.target.value)}>
-        <option value="">Sin asignatura de nómina</option>
-        {unknownSubject && <option value={subjectCode}>{subjectCode} (no está en la nómina actual)</option>}
-        {subjects.map(s => <option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}
+    <Field label="Sede">
+      <select value={draft.sedeCode || ''} onChange={e => chooseSede(e.target.value)}>
+        <option value="">{draft.sede && !draft.sedeCode ? `${draft.sede} (sin código)` : 'Todas las sedes'}</option>
+        {sedes.map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
       </select>
     </Field>
-    <Field label="Sección y período (nómina)">
+    <Field label="Área (filtro)">
+      <select value={draft.areaCode || ''} onChange={e => chooseArea(e.target.value)}>
+        <option value="">{draft.specialty && !draft.areaCode ? `${draft.specialty} (sin código)` : 'Todas las áreas'}</option>
+        {areaOptions.map(a => <option key={a.code} value={a.code}>{a.name}{myAreas.includes(a.code) ? ' · mi área' : ''}</option>)}
+      </select>
+    </Field>
+    <Field label="Carrera">
+      <select value={draft.careerCode || ''} onChange={e => set({ careerCode: e.target.value })}>
+        <option value="">Todas las carreras</option>
+        {careerOptions.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+      </select>
+    </Field>
+    <Field label="Nivel (semestre)">
+      <select value={draft.levelCode || ''} onChange={e => set({ levelCode: e.target.value })}>
+        <option value="">Todos los niveles</option>
+        {levelOptions.map(l => <option key={l}>{l}</option>)}
+      </select>
+    </Field>
+    <Field label="Jornada">
+      <select value={draft.jornadaCode || ''} onChange={e => set({ jornadaCode: e.target.value })}>
+        <option value="">Todas las jornadas</option>
+        {jornadaOptions.map(j => <option key={j.code} value={j.code}>{j.name}</option>)}
+      </select>
+    </Field>
+    <Field label="Asignatura (buscar por código o nombre)">
+      {chosen || subjectCode ? (
+        <div className="subject-picked">
+          <span>{subjectCode} · {chosen?.name || 'no está en el catálogo actual'}</span>
+          <button type="button" className="text-button" onClick={clearSubject}>Cambiar</button>
+        </div>
+      ) : (
+        <>
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Ej. EEL401 o Circuitos" autoComplete="off"/>
+          <ul className="subject-results" role="listbox">
+            {results.map(s => <li key={s.code}><button type="button" onClick={() => chooseSubject(s)}><strong>{s.code}</strong> {s.name}<small>{s.career}{s.level ? ` · ${s.level}` : ''}</small></button></li>)}
+            {!results.length && <li className="subject-empty">Sin asignaturas con esos filtros.</li>}
+          </ul>
+        </>
+      )}
+    </Field>
+    <Field label="Sección y período">
       <select value={sectionValue} disabled={!subjectCode} onChange={e => chooseSection(e.target.value)}>
-        <option value="">{!subjectCode ? 'Elige primero la asignatura' : subjectSections.length ? 'Selecciona la sección' : 'Sin nómina para esta asignatura'}</option>
-        {unknownSection && <option value={sectionValue}>Sección {draft.sectionCode} · {draft.period} (no está en la nómina actual)</option>}
-        {subjectSections.map(s => <option key={sectionKey(s.sectionCode, s.period)} value={sectionKey(s.sectionCode, s.period)}>Sección {s.sectionCode} · {s.period} · {s.students} estudiante{s.students === 1 ? '' : 's'}</option>)}
+        <option value="">{!subjectCode ? 'Elige primero la asignatura' : uniqueSections.length ? 'Selecciona la sección' : 'Sin secciones para esta asignatura'}</option>
+        {unknownSection && <option value={sectionValue}>Sección {draft.sectionCode} · {draft.period} (no está en el catálogo actual)</option>}
+        {uniqueSections.map(s => <option key={sectionKey(s.sectionCode, s.period)} value={sectionKey(s.sectionCode, s.period)}>Sección {s.sectionCode} · {s.period} · {s.students} estudiante{s.students === 1 ? '' : 's'}</option>)}
       </select>
     </Field>
   </>;

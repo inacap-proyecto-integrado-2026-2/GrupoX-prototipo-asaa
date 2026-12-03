@@ -48,16 +48,18 @@ async function catalog(user) {
   const subjects = subjectsSnap.docs.map(doc => {
     const s = doc.data();
     const career = careers.get(s.cod_carrera);
-    return { code: s.cod_asignatura, name: s.nombre_asignatura, sede: sedeName.get(areaSede.get(career?.cod_area)) || '', career: career?.nombre_carrera || s.cod_carrera, level: s.cod_nivel };
+    const areaCode = career?.cod_area || '';
+    return { code: s.cod_asignatura, name: s.nombre_asignatura, sede: sedeName.get(areaSede.get(areaCode)) || '', sedeCode: areaSede.get(areaCode) || '', areaCode, careerCode: s.cod_carrera, career: career?.nombre_carrera || s.cod_carrera, level: s.cod_nivel };
   }).sort((a, b) => a.code.localeCompare(b.code));
   const seen = new Set();
   const sections = [];
   sectionsSnap.forEach(doc => {
     const s = doc.data();
-    const key = `${s.cod_asignatura}\u0000${s.cod_seccion}\u0000${s.periodo}`;
+    const base = `${s.cod_asignatura}\u0000${s.cod_seccion}\u0000${s.periodo}`;
+    const key = `${base}\u0000${s.cod_jornada}`;
     if (seen.has(key)) return;
     seen.add(key);
-    sections.push({ subjectCode: s.cod_asignatura, sectionCode: s.cod_seccion, period: s.periodo, students: counts.get(key) || 0 });
+    sections.push({ subjectCode: s.cod_asignatura, sectionCode: s.cod_seccion, period: s.periodo, jornada: s.cod_jornada, students: counts.get(base) || 0 });
   });
   sections.sort((a, b) => b.period.localeCompare(a.period) || a.subjectCode.localeCompare(b.subjectCode) || a.sectionCode.localeCompare(b.sectionCode, undefined, { numeric: true }));
   return { subjects, sections };

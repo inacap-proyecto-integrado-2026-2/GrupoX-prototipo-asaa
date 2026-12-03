@@ -24,12 +24,32 @@ async function assertNotReferenced(db, resource, code) {
   }
 }
 
+async function fichaCatalog(db) {
+  const read = async name => (await db.collection(name).limit(2000).get()).docs.map(d => d.data());
+  const [sedes, areas, careers, jornadas, types, templates] = await Promise.all(['sedes', 'areas', 'carreras', 'jornadas', 'tipos_actividad', 'plantillas'].map(read));
+  const byName = (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true });
+  return {
+    sedes: sedes.map(s => ({ code: s.cod_sede, name: s.nombre })).sort(byName),
+    areas: areas.map(a => ({ code: a.cod_area, name: a.nombre_area, sedeCode: a.cod_sede })).sort(byName),
+    careers: careers.map(c => ({ code: c.cod_carrera, name: c.nombre_carrera, areaCode: c.cod_area })).sort(byName),
+    jornadas: jornadas.map(j => ({ code: j.cod_jornada, name: j.nombre_jornada })).sort(byName),
+    activityTypes: types.map(t => ({ code: t.cod_act, name: t.nom_act })).sort(byName),
+    // Las plantillas dependen solo del tipo de actividad: no se filtran por área, para no ocultarlas a ninguna especialidad.
+    templates: templates.map(t => ({ code: t.cod_plantilla, name: t.nom_plantilla, activityCode: t.cod_act, items: t.items || [] })).sort(byName),
+  };
+}
+
 export default async function handler(req, res) {
   setNoStore(res);
   try {
     const user = await requireUser(req);
-    requireRole(user, ['admin']);
     const { resource, id } = req.query;
+    // Catálogo de solo lectura para armar la ficha: lo ven quienes pueden crear fichas.
+    if (req.method === 'GET' && req.query.catalog === 'ficha') {
+      requireRole(user, ['admin', 'docente', 'jefatura', 'coordinacion']);
+      return res.status(200).json(await fichaCatalog(user.db));
+    }
+    requireRole(user, ['admin']);
     if (req.method === 'GET' && !resource) return res.status(200).json({ resources: masterIds.map(meta) });
     if (!MASTERS[resource]) throw httpError(404, 'Mantenedor no encontrado.');
     const { db, FieldValue } = user;

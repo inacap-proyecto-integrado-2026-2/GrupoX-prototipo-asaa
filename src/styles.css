@@ -57,3 +57,10 @@
 .master-check{display:flex;align-items:center;gap:5px;font-size:11px}
 .user-table-head .button{margin-left:auto}
 @media (max-width:640px){.master-item-row{grid-template-columns:1fr auto}.master-item-row select,.master-item-row input[type=text],.master-item-row input:not([type]){grid-column:1/-1}}
+
+.subject-picked{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #e2e5e9;border-radius:7px;background:#f8f9fa;font-size:12px}
+.subject-results{list-style:none;margin:6px 0 0;padding:0;border:1px solid #e8eaee;border-radius:7px;background:#fff;max-height:220px;overflow:auto}
+.subject-results button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;font-size:12px;border-bottom:1px solid #f0f1f3}
+.subject-results button:hover{background:#f8f9fa}
+.subject-results small{display:block;color:#7b818b;font-size:10px}
+.subject-empty{padding:9px 10px;font-size:11px;color:#7b818b}

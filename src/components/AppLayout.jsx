@@ -10,7 +10,6 @@ import {
   History,
   UserCog,
   Shield,
-  LayoutGrid,
   Upload,
   Database,
   RefreshCw,
@@ -42,7 +41,6 @@ export default function AppLayout() {
   const systemItems = [
     { to: '/sistema/perfiles', label: 'Perfiles y accesos', icon: Shield, app: 'sistema_perfiles' },
     { to: '/sistema/usuarios', label: 'Usuarios', icon: UserCog, app: 'sistema_usuarios' },
-    { to: '/sistema/aplicaciones', label: 'Aplicaciones', icon: LayoutGrid, app: 'sistema_perfiles' },
   ].filter(item => can(profile, item.app));
 
   async function handleLogout() {

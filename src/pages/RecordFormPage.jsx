@@ -26,7 +26,7 @@ const newRecord = profile => ({
   specialty: 'Electricidad y Electrónica',
   date: today(),
   sede: 'San Pedro de la Paz',
-  docente: profile?.name || '',
+  docente: profile?.name || profile?.email || '',
   section: '',
   subjectCode: '',
   sectionCode: '',
@@ -177,7 +177,12 @@ export default function RecordFormPage() {
     };
   }, [rosterKey, loading]);
 
-  const update = (key, value) => setDraft(current => ({ ...current, [key]: value }));
+  const update = (key, value) => setDraft(current => {
+    const next = { ...current, [key]: value };
+    // El tema de la charla acompaña al nombre de la actividad mientras el docente no lo haya cambiado a mano.
+    if (key === 'activity' && (!current.talkTopic || current.talkTopic === current.activity)) next.talkTopic = value;
+    return next;
+  });
   // Hora desde la que una marca manual se sugiere como atraso (inicio de la charla + tolerancia, hora local).
   const lateAfter = /^\d{4}-\d{2}-\d{2}$/.test(draft.date || '') && /^\d{1,2}:\d{2}$/.test(draft.talkStart || '')
     ? new Date(`${draft.date}T${draft.talkStart.padStart(5, '0')}`).getTime() + LATE_TOLERANCE_MINUTES * 60_000
@@ -185,17 +190,12 @@ export default function RecordFormPage() {
   const toggle = (key, value) =>
     update(key, draft[key].includes(value) ? draft[key].filter(item => item !== value) : [...draft[key], value]);
 
-  async function submit(close = false) {
+  async function submit() {
     setError('');
     setNotice('');
     if (!draft.activity.trim() || !draft.docente.trim() || !draft.place.trim()) {
       setStep(0);
       setError('Completa actividad, docente responsable y lugar.');
-      return;
-    }
-    if (draft.type === 'Práctica' && (!draft.talkTopic.trim() || !draft.talkDone) && close) {
-      setStep(2);
-      setError('Completa el tema y confirma que la charla fue realizada antes de cerrar.');
       return;
     }
     setBusy(true);
@@ -208,7 +208,6 @@ export default function RecordFormPage() {
           recordId,
           payload: draft,
           baseRecord: record,
-          closeAfter: close,
         });
         await refreshStatus();
         setNotice(
@@ -229,7 +228,6 @@ export default function RecordFormPage() {
       else result = await api('/records', { method: 'POST', body: draft });
       const saved = result.record;
       setRecord(saved);
-      if (close) await api(`/records/${saved.id}/close`, { method: 'POST', body: {} });
       navigate(`/registros/${saved.id}`);
     } catch (e) {
       if (e.code === 'network_offline') {
@@ -239,7 +237,6 @@ export default function RecordFormPage() {
             recordId,
             payload: draft,
             baseRecord: record,
-            closeAfter: close,
           });
           await refreshStatus();
           setNotice('Red interrumpida: Ficha guardada localmente de forma cifrada. Se sincronizará al reconectar.');
@@ -360,7 +357,7 @@ export default function RecordFormPage() {
                   <input maxLength="150" value={draft.sede || ''} onChange={e => update('sede', e.target.value)} />
                 </Field>
                 <Field label="Docente responsable" required>
-                  <input maxLength="200" value={draft.docente} onChange={e => update('docente', e.target.value)} />
+                  <input maxLength="200" value={draft.docente} readOnly={!recordId} title={!recordId ? 'Se completa con tu usuario' : undefined} onChange={e => update('docente', e.target.value)} />
                 </Field>
                 <NominaFields draft={draft} setDraft={setDraft} />
                 <Field label="Sala / taller / laboratorio / terreno" required>
@@ -685,14 +682,9 @@ export default function RecordFormPage() {
               </button>
             ) : (
               <div className="footer-actions">
-                <button type="button" className="button secondary" disabled={busy} onClick={() => submit(false)}>
-                  {busy ? 'Guardando…' : 'Guardar ficha'}
+                <button type="button" className="button primary" disabled={busy} onClick={submit}>
+                  <Check size={17} /> {busy ? 'Guardando…' : 'Guardar ficha'}
                 </button>
-                {(!record || record.status === 'open') && (
-                  <button type="button" className="button primary" disabled={busy} onClick={() => submit(true)}>
-                    <Check size={17} /> Guardar y cerrar
-                  </button>
-                )}
               </div>
             )}
           </div>
@@ -703,7 +695,7 @@ export default function RecordFormPage() {
               <ShieldCheck size={18} />
             </div>
             <strong>Preparación de la ficha</strong>
-            <p>Completa cada sección y revisa antes de cerrar.</p>
+            <p>Completa cada sección y revisa antes de guardar. El cierre se hace desde el detalle de la ficha.</p>
             <ul>
               {steps.map((name, i) => (
                 <li key={name} className={step >= i ? 'checked' : ''}>

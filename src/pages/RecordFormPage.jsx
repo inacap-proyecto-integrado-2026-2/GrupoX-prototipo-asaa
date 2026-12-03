@@ -113,6 +113,31 @@ export default function RecordFormPage() {
     load();
   }, [load]);
 
+  // "Crear una copia": precarga una ficha nueva a partir de una existente (/registros/nuevo?copiar=ID).
+  const copyFrom = recordId ? null : params.get('copiar');
+  useEffect(() => {
+    if (!copyFrom) return;
+    let active = true;
+    setLoading(true);
+    api(`/records/${copyFrom}`)
+      .then(({ record: source }) => {
+        if (!active) return;
+        const keep = ['type', 'activity', 'specialty', 'sede', 'section', 'subjectCode', 'sectionCode', 'period', 'place', 'level',
+          'equipment', 'ppe', 'environment', 'controls', 'risks', 'stages', 'executionStaff', 'observations', 'far', 'farList',
+          'talkTopic', 'talkStart', 'talkDuration', 'loto'];
+        const copied = Object.fromEntries(keep.filter(k => source[k] !== undefined).map(k => [k, source[k]]));
+        setDraft({
+          ...newRecord(profile),
+          ...copied,
+          attendance: (source.attendance || []).map(a => ({ name: a.name, matricula: a.matricula, state: 'Pendiente', method: 'Nómina', time: '' })),
+        });
+        setNotice(`Ficha precargada como copia de ${source.code || 'la ficha original'}. Revisa fecha y datos antes de guardar.`);
+      })
+      .catch(e => active && setError(e.message))
+      .finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, [copyFrom, profile]);
+
   // Precarga la nómina de la sección elegida en el paso 1 como asistencia "Pendiente".
   const rosterKey =
     draft.type === 'Práctica' && draft.subjectCode && draft.sectionCode && draft.period

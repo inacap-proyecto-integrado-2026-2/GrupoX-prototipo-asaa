@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
+  Copy,
   Download,
   HardHat,
   History,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
+import { canCreateRecords } from '../lib/permissions.js';
 import { ErrorState, LoadingScreen, PageTitle } from '../components/Feedback.jsx';
 import { api, apiDownload } from '../services/api.js';
 import { getOfflineRecords } from '../lib/offlineStore.js';
@@ -180,6 +182,10 @@ export default function RecordDetailPage() {
   if (loading) return <LoadingScreen />;
   if (error && !record) return <ErrorState error={error} onRetry={load} />;
 
+  const talkDone = Boolean(record.talkDone);
+  const attended = (record.attendance || []).some(a => ['Presente', 'Atraso'].includes(a.state));
+  const attendanceStage = attended ? 'done' : record.qrSessionId ? 'progress' : 'pending';
+  const attendanceLabel = attended ? 'Asistencia tomada' : record.qrSessionId ? 'Asistencia en curso' : 'Tomar asistencia';
   const editable = record.ownerUid === profile?.uid && ['open', 'correction_open'].includes(record.status);
   const label =
     {
@@ -208,14 +214,6 @@ export default function RecordDetailPage() {
         subtitle={`${record.section || 'Sin sección'} · ${record.place || 'Sin lugar'} · ${formatDate(record.date)}`}
         action={
           <div className="title-actions">
-            <button className="button secondary" disabled={busy} onClick={exportPdf}>
-              <Download size={16} /> {busy ? 'Generando PDF…' : 'Descargar PDF oficial'}
-            </button>
-            {editable && record.status === 'open' && record.type === 'Práctica' && !record.talkDone && (
-              <button className="button secondary" disabled={busy} onClick={confirmTalk}>
-                <Check size={16} /> {busy ? 'Guardando…' : 'Se realizó la charla'}
-              </button>
-            )}
             {editable && (
               <Link className="button primary" to={`/registros/${record.id}/editar`}>
                 Editar ficha
@@ -242,6 +240,36 @@ export default function RecordDetailPage() {
               <span className={`type-pill ${record.type === 'Teórica' ? 'theory' : ''}`}>
                 {record.type === 'Teórica' ? <BookOpen size={13} /> : <HardHat size={13} />} {record.type}
               </span>
+            </div>
+            <div className="flow-actions">
+              {record.type === 'Práctica' &&
+                (record.status === 'open' && record.ownerUid === profile?.uid ? (
+                  <Link className={`button flow-btn ${attendanceStage}`} to={`/registros/${record.id}/qr`}>
+                    <QrCode size={15} /> {attendanceLabel}
+                  </Link>
+                ) : (
+                  <span className={`button flow-btn static ${attendanceStage}`}>
+                    <QrCode size={15} /> {attendanceLabel}
+                  </span>
+                ))}
+              {record.type === 'Práctica' &&
+                (talkDone || !(editable && record.status === 'open') ? (
+                  <span className={`button flow-btn static ${talkDone ? 'done' : 'pending'}`}>
+                    <Check size={15} /> {talkDone ? 'Charla realizada' : 'Charla pendiente'}
+                  </span>
+                ) : (
+                  <button className="button flow-btn pending" disabled={busy} onClick={confirmTalk}>
+                    <Check size={15} /> {busy ? 'Guardando…' : 'Terminar charla'}
+                  </button>
+                ))}
+              <button className="button flow-btn neutral" disabled={busy} onClick={exportPdf}>
+                <Download size={15} /> {busy ? 'Generando PDF…' : 'Descargar PDF'}
+              </button>
+              {record.status === 'closed' && canCreateRecords(profile?.role) && (
+                <Link className="button flow-btn neutral" to={`/registros/nuevo?copiar=${record.id}`}>
+                  <Copy size={15} /> Crear una copia
+                </Link>
+              )}
             </div>
             <div className="detail-fields">
               <Line label="Especialidad" value={record.specialty} />
@@ -390,22 +418,6 @@ export default function RecordDetailPage() {
               </div>
             )}
           </div>
-          {record.type === 'Práctica' && record.status === 'open' && record.ownerUid === profile?.uid && (
-            <div className="aside-card">
-              <div className="aside-icon">
-                <QrCode size={18} />
-              </div>
-              <strong>Asistencia con QR</strong>
-              <p>
-                {record.qrSessionId
-                  ? 'Hay una sesión QR en curso.'
-                  : 'Proyecta un código QR para que los estudiantes marquen su asistencia con su matrícula.'}
-              </p>
-              <Link className="button secondary full" to={`/registros/${record.id}/qr`}>
-                <QrCode size={15} /> {record.qrSessionId ? 'Ver sesión QR' : 'Tomar asistencia QR'}
-              </Link>
-            </div>
-          )}
           {corrections.length > 0 && (
             <div className="aside-card">
               <div className="aside-icon muted-icon">

@@ -10,6 +10,7 @@ import {
   History,
   Info,
   LockKeyhole,
+  Pencil,
   QrCode,
   ShieldCheck,
   Users,
@@ -141,7 +142,7 @@ export default function RecordDetailPage() {
       return;
     }
     if (record.type === 'Práctica' && !record.talkDone) {
-      setError('Primero confirma que la charla fue realizada con el botón "Se realizó la charla".');
+      setError('Primero termina la charla con el botón "Terminar charla".');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -193,9 +194,14 @@ export default function RecordDetailPage() {
   if (error && !record) return <ErrorState error={error} onRetry={load} />;
 
   const talkDone = Boolean(record.talkDone);
-  const attended = (record.attendance || []).some(a => ['Presente', 'Atraso'].includes(a.state));
-  const attendanceStage = attended ? 'done' : 'pending';
-  const attendanceLabel = attended ? 'Asistencia tomada' : 'Tomar asistencia';
+  const people = record.attendance || [];
+  const attendanceDone = Boolean(record.attendanceClosedAt) || (people.length > 0 && people.every(a => a.state && a.state !== 'Pendiente'));
+  const isOwner = record.status === 'open' && record.ownerUid === profile?.uid;
+  const isClosed = record.status !== 'open' && record.status !== 'correction_open';
+  const practice = record.type === 'Práctica';
+  // Pasos en orden: asistencia → charla → cierre. Solo se ve el paso en curso (amarillo); los hechos quedan en verde.
+  const showTalk = practice && (attendanceDone || isClosed || !isOwner);
+  const showClose = !practice || talkDone || isClosed || !isOwner;
   const editable = record.ownerUid === profile?.uid && ['open', 'correction_open'].includes(record.status);
   const label =
     {
@@ -229,22 +235,6 @@ export default function RecordDetailPage() {
         eyebrow={record.numero ? `Ficha ${record.numero}` : record.code || record.id}
         title={record.activity}
         subtitle={`${record.section || 'Sin sección'} · ${record.place || 'Sin lugar'} · ${formatDate(record.date)}`}
-        action={
-          <div className="title-actions">
-            {editable && (
-              <Link className="button primary" to={`/registros/${record.id}/editar`}>
-                Editar ficha
-              </Link>
-            )}
-            {record.status === 'open' &&
-              record.ownerUid === profile?.uid &&
-              can(profile, 'fichas', 'modificar') && (
-                <button className="button primary" disabled={busy} onClick={closeRecord}>
-                  <LockKeyhole size={16} /> Cerrar ficha
-                </button>
-              )}
-          </div>
-        }
       />
       <div className="detail-grid">
         <div className="detail-main">
@@ -259,18 +249,18 @@ export default function RecordDetailPage() {
               </span>
             </div>
             <div className="flow-actions">
-              {record.type === 'Práctica' &&
-                (record.status === 'open' && record.ownerUid === profile?.uid ? (
-                  <Link className={`button flow-btn ${attendanceStage}`} to={`/registros/${record.id}/asistencia`}>
-                    <QrCode size={15} /> {attendanceLabel}
-                  </Link>
-                ) : (
-                  <span className={`button flow-btn static ${attendanceStage}`}>
-                    <QrCode size={15} /> {attendanceLabel}
+              {practice &&
+                (attendanceDone || !isOwner ? (
+                  <span className={`button flow-btn static ${attendanceDone ? 'done' : 'pending'}`}>
+                    <QrCode size={15} /> {attendanceDone ? 'Asistencia tomada' : 'Asistencia pendiente'}
                   </span>
+                ) : (
+                  <Link className="button flow-btn pending" to={`/registros/${record.id}/asistencia`}>
+                    <QrCode size={15} /> Tomar asistencia
+                  </Link>
                 ))}
-              {record.type === 'Práctica' &&
-                (talkDone || !(editable && record.status === 'open') ? (
+              {showTalk &&
+                (talkDone || !isOwner ? (
                   <span className={`button flow-btn static ${talkDone ? 'done' : 'pending'}`}>
                     <Check size={15} /> {talkDone ? 'Charla realizada' : 'Charla pendiente'}
                   </span>
@@ -279,6 +269,16 @@ export default function RecordDetailPage() {
                     <Check size={15} /> {busy ? 'Guardando…' : 'Terminar charla'}
                   </button>
                 ))}
+              {showClose &&
+                (isClosed ? (
+                  <span className="button flow-btn static done">
+                    <LockKeyhole size={15} /> Ficha cerrada
+                  </span>
+                ) : isOwner && can(profile, 'fichas', 'modificar') ? (
+                  <button className="button flow-btn pending" disabled={busy} onClick={closeRecord}>
+                    <LockKeyhole size={15} /> Cerrar ficha
+                  </button>
+                ) : null)}
               <button className="button flow-btn neutral" disabled={busy} onClick={exportPdf}>
                 <Download size={15} /> {busy ? 'Generando PDF…' : 'Descargar PDF'}
               </button>
@@ -435,6 +435,18 @@ export default function RecordDetailPage() {
               </div>
             )}
           </div>
+          {editable && (
+            <div className="aside-card">
+              <div className="aside-icon">
+                <Pencil size={18} />
+              </div>
+              <strong>Editar ficha</strong>
+              <p>Modifica los datos de la actividad, la nómina o el análisis de seguridad.</p>
+              <Link className="button secondary full" to={`/registros/${record.id}/editar`}>
+                <Pencil size={15} /> Editar ficha
+              </Link>
+            </div>
+          )}
           {(accidents.length > 0 || (can(profile, 'accidentes', 'ingresar') && record.ownerUid === profile?.uid)) && (
             <div className="aside-card">
               <div className="aside-icon">

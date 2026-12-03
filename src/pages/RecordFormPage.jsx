@@ -612,13 +612,6 @@ export default function RecordFormPage() {
                   />
                 </Field>
               </div>
-              <div className="toggle-row talk-done">
-                <div>
-                  <strong>La charla fue realizada</strong>
-                  <span>Confirma que se impartió la charla inicial.</span>
-                </div>
-                <Toggle checked={Boolean(draft.talkDone)} onChange={v => update('talkDone', v)} />
-              </div>
               <div className="roster-header">
                 <div>
                   <strong>Nómina de estudiantes</strong>
@@ -761,7 +754,7 @@ export default function RecordFormPage() {
                 </span>
               </div>
               <div className="demo-warning">
-                <Info size={15} /> Para la asistencia con QR, guarda la ficha con el código de asignatura, sección y período, y usa “Tomar asistencia QR” desde el detalle de la ficha. Aquí puedes ajustar estados (por ejemplo, Atraso o Ausente).
+                <Info size={15} /> Para la asistencia con QR, guarda la ficha con el código de asignatura, sección y período, y usa “Tomar asistencia” desde el detalle de la ficha, donde también terminas la charla y cierras la ficha. Aquí puedes ajustar estados (por ejemplo, Atraso o Ausente).
               </div>
             </section>
           )}
@@ -883,7 +876,6 @@ function Review({ draft }) {
               <strong>Charla y participación</strong>
             </div>
             <Line label="Tema" value={draft.talkTopic} />
-            <Line label="Charla realizada" value={draft.talkDone ? 'Sí' : 'No'} />
             <Line label="Personas registradas" value={(draft.attendance || []).length} />
           </div>
         </>

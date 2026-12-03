@@ -17,7 +17,6 @@ import AuditPage from './pages/AuditPage.jsx';
 import ImportPage from './pages/ImportPage.jsx';
 import MantenedoresPage from './pages/MantenedoresPage.jsx';
 import ProfilesPage from './pages/ProfilesPage.jsx';
-import AppsPage from './pages/AppsPage.jsx';
 import ScanAttendancePage from './pages/ScanAttendancePage.jsx';
 import { ErrorState, LoadingScreen } from './components/Feedback.jsx';
 
@@ -43,7 +42,7 @@ export default function App() {
         <Route path="/usuarios" element={<Navigate to="/sistema/usuarios" replace />} />
         <Route path="/sistema/usuarios" element={guard('sistema_usuarios', <UsersPage />)} />
         <Route path="/sistema/perfiles" element={guard('sistema_perfiles', <ProfilesPage />)} />
-        <Route path="/sistema/aplicaciones" element={guard('sistema_perfiles', <AppsPage />)} />
+        <Route path="/sistema/aplicaciones" element={<Navigate to="/sistema/perfiles" replace />} />
         <Route path="/importacion" element={guard('importacion', <ImportPage />)} />
         <Route path="/mantenedores" element={guard('mantenedores', <MantenedoresPage />)} />
         <Route path="/reportes" element={guard('reportes', <ReportsPage />)} />

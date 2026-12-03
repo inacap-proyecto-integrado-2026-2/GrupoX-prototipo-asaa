@@ -10,6 +10,7 @@ import {
   History,
   UserCog,
   Upload,
+  Database,
   RefreshCw,
   WifiOff,
   AlertTriangle,
@@ -34,6 +35,7 @@ export default function AppLayout() {
       : []),
     ...(profile?.role === 'admin'
       ? [
+          { to: '/mantenedores', label: 'Mantenedores', icon: Database },
           { to: '/importacion', label: 'Importar datos', icon: Upload },
           { to: '/usuarios', label: 'Usuarios', icon: UserCog },
         ]

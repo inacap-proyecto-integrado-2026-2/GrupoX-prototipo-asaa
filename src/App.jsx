@@ -12,6 +12,7 @@ import AttendancePage from './pages/AttendancePage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import AuditPage from './pages/AuditPage.jsx';
 import ImportPage from './pages/ImportPage.jsx';
+import MantenedoresPage from './pages/MantenedoresPage.jsx';
 import QrSessionPage from './pages/QrSessionPage.jsx';
 import CheckinPage from './pages/CheckinPage.jsx';
 import { ErrorState, LoadingScreen } from './components/Feedback.jsx';
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/asistencia" element={<AttendancePage />} />
         <Route path="/usuarios" element={<UsersPage />} />
         <Route path="/importacion" element={profile?.role === 'admin' ? <ImportPage /> : <Navigate to="/" replace />} />
+        <Route path="/mantenedores" element={profile?.role === 'admin' ? <MantenedoresPage /> : <Navigate to="/" replace />} />
         <Route path="/auditoria" element={<AuditPage />} />
       </Route>
     </Route>

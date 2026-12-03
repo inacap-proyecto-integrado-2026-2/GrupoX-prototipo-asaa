@@ -117,7 +117,7 @@ export default function RecordsPage() {
                 {isSyncing ? 'Sincronizando…' : `Sincronizar (${pendingCount})`}
               </button>
             )}
-            {canCreateRecords(profile?.role) && (
+            {canCreateRecords(profile) && (
               <Link className="button primary" to="/registros/nuevo">
                 <Plus size={18} /> Nueva ficha
               </Link>

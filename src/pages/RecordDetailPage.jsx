@@ -16,6 +16,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { ErrorState, LoadingScreen, PageTitle } from '../components/Feedback.jsx';
 import { api, apiDownload } from '../services/api.js';
+import { can } from '../lib/permissions.js';
 import { getOfflineRecords } from '../lib/offlineStore.js';
 
 const formatDate = value =>
@@ -26,7 +27,7 @@ const formatDate = value =>
         year: 'numeric',
       })
     : '—';
-const canApprove = role => ['admin', 'jefatura', 'coordinacion'].includes(role);
+const canApprove = profile => can(profile, 'correcciones', 'modificar');
 
 export default function RecordDetailPage() {
   const { recordId } = useParams();
@@ -45,7 +46,7 @@ export default function RecordDetailPage() {
     try {
       const result = await api(`/records/${recordId}`);
       setRecord(result.record);
-      if (canApprove(profile?.role) || result.record.ownerUid === profile?.uid) {
+      if (canApprove(profile) || result.record.ownerUid === profile?.uid) {
         const c = await api(`/records/${recordId}/corrections`);
         setCorrections(c.corrections);
       }
@@ -62,7 +63,7 @@ export default function RecordDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [recordId, profile?.role, profile?.uid]);
+  }, [recordId, profile, profile?.uid]);
 
   useEffect(() => {
     load();
@@ -223,7 +224,7 @@ export default function RecordDetailPage() {
             )}
             {record.status === 'open' &&
               record.ownerUid === profile?.uid &&
-              ['docente', 'admin'].includes(profile?.role) && (
+              can(profile, 'fichas', 'modificar') && (
                 <button className="button primary" disabled={busy} onClick={closeRecord}>
                   <LockKeyhole size={16} /> Cerrar ficha
                 </button>
@@ -417,7 +418,7 @@ export default function RecordDetailPage() {
                   <li key={c.id}>
                     <b>{c.status === 'pending' ? 'Pendiente' : c.status === 'approved' ? 'Aprobada' : 'Rechazada'}</b>
                     <span>{c.reason}</span>
-                    {canApprove(profile?.role) && c.status === 'pending' && (
+                    {canApprove(profile) && c.status === 'pending' && (
                       <div className="decision-buttons">
                         <button disabled={busy} className="button small primary" onClick={() => decide(c.id, 'approved')}>
                           <Check size={13} /> Aprobar

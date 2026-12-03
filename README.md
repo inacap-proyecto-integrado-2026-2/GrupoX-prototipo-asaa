@@ -46,7 +46,7 @@ El override de `jwks-rsa` en `package.json` mantiene Firebase Admin compatible c
 
 ## Permisos y datos
 
-- Roles incluidos: docente, estudiante, pañol, Prevención, Gerencia, jefatura, coordinación y administrador.
+- Perfiles y permisos (menú **Sistema**): cada usuario tiene un perfil y cada perfil una matriz por aplicación con Consultar, Ingresar, Modificar y Eliminar (`server/permissions.js` define las aplicaciones y los perfiles de sistema; los personalizados se guardan en `perfiles`). La API valida cada acción en el servidor con esa matriz y el menú solo muestra lo permitido. Sin migración: si un perfil de sistema aún no está en Firestore se usa el predeterminado, que reproduce los permisos de los antiguos roles fijos (docente, jefatura, coordinación, Prevención, Gerencia, pañol y administrador). El perfil Administrador siempre tiene acceso total. “Estudiante” no es un perfil: los estudiantes solo existen en la nómina. Las cuentas admiten RUT, varias especialidades y vigencia (`vigenteHasta`); las claves no se guardan, la persona define la suya por correo.
 - Docente: crea y edita fichas abiertas propias, las cierra, consulta sus registros y solicita correcciones post-cierre.
 - Jefatura/coordinación/administración: consultan fichas y deciden solicitudes de corrección. La ficha vuelve al docente para editarse y se vuelve a cerrar sobre el mismo documento.
 - Prevención: consulta fichas. Gerencia puede consultar auditoría y fichas según la regla amplia recogida en el informe.

@@ -1,4 +1,4 @@
-import { requireRole, requireUser } from '../../server/auth.js';
+import { requirePermission, requireUser } from '../../server/auth.js';
 import { audit } from '../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../server/firebaseAdmin.js';
 import { MASTERS, docId, labelOf, masterIds, sanitizeMaster } from '../../server/masters.js';
@@ -46,10 +46,12 @@ export default async function handler(req, res) {
     const { resource, id } = req.query;
     // Catálogo de solo lectura para armar la ficha: lo ven quienes pueden crear fichas.
     if (req.method === 'GET' && req.query.catalog === 'ficha') {
-      requireRole(user, ['admin', 'docente', 'jefatura', 'coordinacion']);
+      requirePermission(user, 'fichas', 'ingresar');
       return res.status(200).json(await fichaCatalog(user.db));
     }
-    requireRole(user, ['admin']);
+    const action = { GET: 'consultar', POST: 'ingresar', PATCH: 'modificar', DELETE: 'eliminar' }[req.method];
+    if (!action) return methodNotAllowed(res, ['GET', 'POST', 'PATCH', 'DELETE']);
+    requirePermission(user, 'mantenedores', action);
     if (req.method === 'GET' && !resource) return res.status(200).json({ resources: masterIds.map(meta) });
     if (!MASTERS[resource]) throw httpError(404, 'Mantenedor no encontrado.');
     const { db, FieldValue } = user;

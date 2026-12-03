@@ -1,4 +1,4 @@
-import { assertRecordAccess, requireUser } from '../../../server/auth.js';
+import { assertRecordAccess, can, requireUser } from '../../../server/auth.js';
 import { audit } from '../../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../../server/firebaseAdmin.js';
 import { lateAfterMillis, QR_SESSION_MINUTES, QR_WINDOW_MS, currentWindow, finishSession, newSecret, requireRosterLink, sessionExpired, tokenFor } from '../../../server/qr.js';
@@ -10,7 +10,7 @@ export default async function handler(req, res) {
   try {
     const user = await requireUser(req);
     const { ref, record } = await assertRecordAccess(user, req.query.recordId);
-    if (!['docente', 'admin'].includes(user.role) || record.ownerUid !== user.uid) throw httpError(403, 'Solo el docente responsable puede gestionar la asistencia QR.');
+    if (!can(user, 'fichas', 'modificar') || record.ownerUid !== user.uid) throw httpError(403, 'Solo el docente responsable puede gestionar la asistencia QR.');
     const sessions = user.db.collection('attendanceSessions');
 
     if (req.method === 'GET') {

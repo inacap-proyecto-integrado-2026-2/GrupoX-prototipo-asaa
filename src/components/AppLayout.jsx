@@ -9,6 +9,8 @@ import {
   X,
   History,
   UserCog,
+  Shield,
+  LayoutGrid,
   Upload,
   Database,
   RefreshCw,
@@ -18,7 +20,7 @@ import {
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { useOffline } from '../lib/OfflineContext.jsx';
-import { roleLabel } from '../lib/permissions.js';
+import { can, roleLabel } from '../lib/permissions.js';
 
 export default function AppLayout() {
   const { profile, logout } = useAuth();
@@ -26,21 +28,20 @@ export default function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
 
+  // El menú muestra solo lo que el perfil puede consultar; la API valida los mismos permisos.
   const items = [
-    { to: '/', label: 'Resumen', icon: Home, end: true },
-    { to: '/registros', label: 'Fichas ASAA', icon: ClipboardCheck },
-    { to: '/asistencia', label: 'Asistencia', icon: Users },
-    ...(['admin', 'jefatura', 'coordinacion', 'gerencia'].includes(profile?.role)
-      ? [{ to: '/auditoria', label: 'Auditoría', icon: History }]
-      : []),
-    ...(profile?.role === 'admin'
-      ? [
-          { to: '/mantenedores', label: 'Mantenedores', icon: Database },
-          { to: '/importacion', label: 'Importar datos', icon: Upload },
-          { to: '/usuarios', label: 'Usuarios', icon: UserCog },
-        ]
-      : []),
-  ];
+    { to: '/', label: 'Resumen', icon: Home, end: true, app: 'resumen' },
+    { to: '/registros', label: 'Fichas ASAA', icon: ClipboardCheck, app: 'fichas' },
+    { to: '/asistencia', label: 'Asistencia', icon: Users, app: 'asistencia' },
+    { to: '/auditoria', label: 'Auditoría', icon: History, app: 'auditoria' },
+    { to: '/mantenedores', label: 'Mantenedores', icon: Database, app: 'mantenedores' },
+    { to: '/importacion', label: 'Importar datos', icon: Upload, app: 'importacion' },
+  ].filter(item => can(profile, item.app));
+  const systemItems = [
+    { to: '/sistema/perfiles', label: 'Perfiles y accesos', icon: Shield, app: 'sistema_perfiles' },
+    { to: '/sistema/usuarios', label: 'Usuarios', icon: UserCog, app: 'sistema_usuarios' },
+    { to: '/sistema/aplicaciones', label: 'Aplicaciones', icon: LayoutGrid, app: 'sistema_perfiles' },
+  ].filter(item => can(profile, item.app));
 
   async function handleLogout() {
     await logout();
@@ -74,6 +75,13 @@ export default function AppLayout() {
               <span>{item.label}</span>
             </NavLink>
           ))}
+          {systemItems.length > 0 && <div className="nav-caption">SISTEMA</div>}
+          {systemItems.map(item => (
+            <NavLink key={item.to} to={item.to} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} onClick={() => setMenuOpen(false)}>
+              <item.icon size={19} />
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="help-card">
@@ -89,7 +97,7 @@ export default function AppLayout() {
             </div>
             <div className="profile-name">
               <strong>{profile?.name || profile?.email}</strong>
-              <span>{profile?.roleLabel || roleLabel(profile?.role)}</span>
+              <span>{profile?.perfilNombre || roleLabel(profile?.role)}</span>
             </div>
             <button className="icon-btn" title="Cerrar sesión" onClick={handleLogout}>
               <LogOut size={16} />

@@ -1,4 +1,4 @@
-import { canReadAllRecords, requireUser } from '../../server/auth.js';
+import { canReadAllRecords, requirePermission, requireUser } from '../../server/auth.js';
 import { audit } from '../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../server/firebaseAdmin.js';
 import { sanitizeRecord } from '../../server/validation.js';
@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   try {
     const user = await requireUser(req);
     if (req.method === 'GET') {
-      if (!canReadAllRecords(user) && user.role !== 'docente') throw httpError(403, 'No tienes permiso para consultar fichas.');
+      requirePermission(user, 'fichas', 'consultar');
       const base = user.db.collection('records');
       const scope = canReadAllRecords(user) ? base : base.where('ownerUid', '==', user.uid);
       const query = scope.orderBy('createdAt', 'desc').limit(100);
@@ -20,7 +20,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ records, stats: { total: totalCount.data().count, practice: practiceCount.data().count, open: openCount.data().count, closed: closedCount.data().count } });
     }
     if (req.method === 'POST') {
-      if (!['admin', 'docente', 'jefatura', 'coordinacion'].includes(user.role)) throw httpError(403, 'No tienes permiso para crear fichas.');
+      requirePermission(user, 'fichas', 'ingresar');
       const data = sanitizeRecord(req.body);
       const ref = user.db.collection('records').doc();
       const compact = value => String(value || 'NA').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 8) || 'NA';

@@ -1,4 +1,4 @@
-import { assertRecordAccess, canManageRecords, requireUser, validId } from '../../../server/auth.js';
+import { assertRecordAccess, can, canManageRecords, requireUser, validId } from '../../../server/auth.js';
 import { audit } from '../../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../../server/firebaseAdmin.js';
 import { validateCorrectionReason } from '../../../server/validation.js';
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
 
     // POST /api/records/:recordId/corrections
     if (req.method === 'POST') {
-      if (user.role !== 'docente' || record.ownerUid !== user.uid) throw httpError(403, 'Solo el docente responsable puede solicitar una corrección.');
+      if (!can(user, 'fichas', 'modificar') || record.ownerUid !== user.uid) throw httpError(403, 'Solo el docente responsable puede solicitar una corrección.');
       if (record.status !== 'closed') throw httpError(409, 'Solo se puede solicitar corrección para una ficha cerrada.');
       const reason = validateCorrectionReason(req.body?.reason);
       const correctionRef = ref.collection('corrections').doc();

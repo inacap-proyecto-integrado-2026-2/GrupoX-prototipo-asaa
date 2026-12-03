@@ -1,4 +1,4 @@
-import { requireRole, requireUser } from '../../server/auth.js';
+import { activeProfileCodes, requirePermission, requireUser } from '../../server/auth.js';
 import { audit } from '../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../server/firebaseAdmin.js';
 import { MASTERS, docId, sanitizeMaster } from '../../server/masters.js';
@@ -16,7 +16,6 @@ const IMPORT_TYPES = {
 };
 const MAX_ROWS = { usuarios: 200 };
 // "Estudiante" no es un rol del sistema: los estudiantes solo existen en la nómina.
-const USER_PROFILES = ['docente', 'panol', 'prevencion', 'gerencia', 'jefatura', 'coordinacion', 'admin'];
 const JORNADAS = { D: 'Diurno', V: 'Vespertino' };
 
 const clean = value => typeof value === 'string' ? value.trim() : '';
@@ -26,7 +25,7 @@ const guard = (index, fn) => { try { return fn(); } catch (e) { throw e.statusCo
 
 // Catálogo para el formulario de fichas: asignaturas y secciones importadas.
 async function catalog(user) {
-  requireRole(user, ['admin', 'docente', 'jefatura', 'coordinacion']);
+  requirePermission(user, 'fichas', 'ingresar');
   const { db } = user;
   const [subjectsSnap, sectionsSnap, careersSnap, areasSnap, sedesSnap, enrollmentsSnap] = await Promise.all([
     db.collection('asignaturas').limit(2000).get(),
@@ -67,7 +66,7 @@ async function catalog(user) {
 
 // Estudiantes de una asignatura/sección/período, para precargar la asistencia de la ficha.
 async function roster(user, query) {
-  requireRole(user, ['admin', 'docente', 'jefatura', 'coordinacion']);
+  requirePermission(user, 'fichas', 'ingresar');
   const [subject, section, period] = [query.subject, query.section, query.period].map(clean);
   if (![subject, section, period].every(validCode)) throw httpError(400, 'Indica asignatura, sección y período válidos.');
   const snapshot = await user.db.collection('enrollments')
@@ -205,6 +204,7 @@ const handlers = {
   async usuarios(user, rows) {
     const { auth, db, FieldValue } = user;
     const parsed = [], wanted = [];
+    const profiles = await activeProfileCodes(db);
     rows.forEach((r, i) => guard(i, () => {
       const rut = normalizeRut(r.rut);
       if (!rut) throw httpError(400, `RUT no válido (${r.rut || 'vacío'}).`);
@@ -213,7 +213,7 @@ const handlers = {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) throw httpError(400, 'correo no válido.');
       if (clave.length < 8 || clave.length > 128) throw httpError(400, 'la clave debe tener entre 8 y 128 caracteres.');
       const role = clean(r.perfil).toLowerCase() || 'docente';
-      if (!USER_PROFILES.includes(role)) throw httpError(400, `perfil no válido (${r.perfil}). Opciones: ${USER_PROFILES.join(', ')}. Los estudiantes no son usuarios del sistema.`);
+      if (!profiles.has(role)) throw httpError(400, `perfil no válido (${r.perfil}). Opciones: ${[...profiles].join(', ')}. Los estudiantes no son usuarios del sistema.`);
       const especialidades = [...new Set(clean(r.especialidad).split(/[|;]/).map(clean).filter(Boolean))];
       especialidades.forEach(code => wanted.push({ col: 'carreras', id: code, label: 'Especialidad', row: i }));
       parsed.push({ row: i, rut, nombre, correo, clave, role, especialidades });
@@ -242,7 +242,7 @@ export default async function handler(req, res) {
   try {
     const user = await requireUser(req);
     if (req.method === 'GET') return res.status(200).json(req.query.subject ? await roster(user, req.query) : await catalog(user));
-    requireRole(user, ['admin']);
+    requirePermission(user, 'importacion', 'ingresar');
     if (req.method !== 'POST') return methodNotAllowed(res, ['GET', 'POST']);
     const { type, rows } = req.body || {};
     const spec = IMPORT_TYPES[type];

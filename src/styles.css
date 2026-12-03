@@ -64,3 +64,16 @@
 .subject-results button:hover{background:#f8f9fa}
 .subject-results small{display:block;color:#7b818b;font-size:10px}
 .subject-empty{padding:9px 10px;font-size:11px;color:#7b818b}
+
+.profiles-layout{display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start}
+.profiles-list{overflow:hidden}
+.profile-item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #eff0f2;background:#fff;padding:10px 13px;font-size:12px}
+.profile-item span{display:block;font-size:10px;color:#7b818b;margin-top:2px}
+.profile-item.active,.profile-item:hover{background:#f8f9fa}
+.profile-item.active{box-shadow:inset 3px 0 0 var(--red)}
+.profile-editor h2{margin:0 0 12px;font-size:15px}
+.permission-matrix td,.permission-matrix th{text-align:center}.permission-matrix td:first-child,.permission-matrix th:first-child{text-align:left;white-space:normal;min-width:220px}
+.permission-matrix small{color:#7b818b;font-size:10px}
+.user-careers{border:1px solid #e8eaee;border-radius:7px;margin:12px 0;padding:8px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}
+.user-careers legend{font-size:11px;color:#4f5661;padding:0 6px}
+@media (max-width:860px){.profiles-layout{grid-template-columns:1fr}}

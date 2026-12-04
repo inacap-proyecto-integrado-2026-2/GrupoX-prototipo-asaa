@@ -12,6 +12,7 @@ import RecordDetailPage from './pages/RecordDetailPage.jsx';
 import AccidentFormPage from './pages/AccidentFormPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
+import AttendanceDetailPage from './pages/AttendanceDetailPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import AuditPage from './pages/AuditPage.jsx';
 import ImportPage from './pages/ImportPage.jsx';
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/registros/:recordId/accidente" element={can(profile, 'accidentes', 'ingresar') ? <AccidentFormPage /> : <Navigate to="/registros" replace />} />
         <Route path="/registros/:recordId/qr" element={<Navigate to="/registros" replace />} />
         <Route path="/asistencia" element={guard('asistencia', <AttendancePage />)} />
+        <Route path="/asistencia/:recordId" element={guard('asistencia', <AttendanceDetailPage />)} />
         <Route path="/usuarios" element={<Navigate to="/sistema/usuarios" replace />} />
         <Route path="/sistema/usuarios" element={guard('sistema_usuarios', <UsersPage />)} />
         <Route path="/sistema/perfiles" element={guard('sistema_perfiles', <ProfilesPage />)} />

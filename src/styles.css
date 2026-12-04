@@ -136,3 +136,5 @@
 .filters-actions-group{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 @media (max-width:960px){.filters-grid,.filters-grid.cols-3,.attendance-filters-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filter-inline-btn{justify-self:start}}
 @media (max-width:560px){.filters-card{padding:13px}.filters-grid,.filters-grid.cols-3,.attendance-filters-grid{grid-template-columns:1fr}.field-span-2{grid-column:auto}}
+
+.accordion-list{display:grid;gap:10px;margin-top:12px}.accordion{background:#fff;border:1px solid #e9ebef;border-radius:9px;box-shadow:var(--shadow)}.accordion summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;font:700 12px Manrope,sans-serif}.accordion summary::-webkit-details-marker{display:none}.accordion summary svg{transition:.15s;color:#8b919a}.accordion[open] summary svg{transform:rotate(180deg)}.accordion-body{padding:0 16px 14px}.att-totals{flex-wrap:wrap;gap:14px;margin:0 0 4px;font-size:11px}

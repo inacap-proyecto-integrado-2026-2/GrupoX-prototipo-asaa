@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, FileUp, Info } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { PageTitle } from '../components/Feedback.jsx';
 import { api } from '../services/api.js';
 import './import.css';
@@ -71,17 +72,32 @@ function downloadTemplate(type) {
 }
 
 export default function ImportPage() {
-  const [type, setType] = useState('sedes'); const [rows, setRows] = useState([]); const [fileName, setFileName] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryType = searchParams.get('tipo') || searchParams.get('type');
+  const [type, setType] = useState(() => (queryType && Object.prototype.hasOwnProperty.call(specs, queryType) ? queryType : 'sedes'));
+  const [rows, setRows] = useState([]); const [fileName, setFileName] = useState('');
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [skipped, setSkipped] = useState([]); const [busy, setBusy] = useState(false);
   const [sedes, setSedes] = useState([]); const [sede, setSede] = useState('');
   const spec = specs[type];
   const previewColumns = [...spec.columns, ...(spec.optional || []).filter(c => rows.some(r => r[c]))];
 
   useEffect(() => {
+    if (queryType && Object.prototype.hasOwnProperty.call(specs, queryType)) {
+      setType(prev => (prev === queryType ? prev : queryType));
+    }
+  }, [queryType]);
+
+  useEffect(() => {
     api('/mantenedores?resource=sedes').then(r => setSedes(r.items)).catch(() => setSedes([]));
   }, []);
 
   const reset = () => { setRows([]); setFileName(''); setError(''); setNotice(''); setSkipped([]); };
+  function handleTypeChange(event) {
+    const next = event.target.value;
+    setType(next);
+    setSearchParams({ tipo: next }, { replace: true });
+    reset();
+  }
   async function chooseFile(event) {
     const file = event.target.files?.[0]; reset();
     if (!file) return;
@@ -105,15 +121,53 @@ export default function ImportPage() {
     {error && <div className="form-error inline-error" role="alert">{error}</div>}{notice && <div className="form-success" role="status">{notice}</div>}
     {skipped.length > 0 && <div className="form-error inline-error" role="alert"><strong>{skipped.length} filas no se crearon:</strong> {skipped.map(s => `fila ${s.row} (${s.reason})`).join('; ')}.</div>}
     <section className="form-card">
-      <div className="form-grid two-col"><label className="field"><span>Tipo de archivo</span><select value={type} disabled={busy} onChange={e => { setType(e.target.value); reset(); }}>{Object.entries(specs).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}</select></label>
-        <div className="field"><span>Columnas (CSV UTF-8, separado por coma o punto y coma)</span><code>{spec.columns.join(', ')}{spec.optional?.length ? ` · opcionales: ${spec.optional.join(', ')}` : ''}</code></div></div>
-      <p className="muted">{spec.note}</p>
-      <p className="muted">Ejemplo: <code>{spec.sample || spec.example}</code> <button type="button" className="button secondary" onClick={() => downloadTemplate(type)}><Download size={14}/> Descargar plantilla</button></p>
-      {spec.needsSede && <label className="field"><span>Sede de las salas (si el archivo no trae cod_sede)</span><select value={sede} disabled={busy} onChange={e => setSede(e.target.value)}><option value="">Selecciona…</option>{sedes.map(s => <option key={s.id} value={s.cod_sede}>{s.cod_sede} · {s.nombre}</option>)}</select></label>}
-      <label className="field import-file"><span>Archivo CSV</span><input type="file" accept=".csv,text/csv" disabled={busy} onChange={chooseFile}/></label>
+      <div className="import-top-grid">
+        <label className="field import-type-field">
+          <span>Tipo de archivo</span>
+          <select value={type} disabled={busy} onChange={handleTypeChange}>
+            {Object.entries(specs).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
+          </select>
+        </label>
+        <div className="field import-columns-field">
+          <span>Columnas del CSV (UTF-8, separado por coma o punto y coma)</span>
+          <div className="import-columns-box">
+            {spec.columns.map(col => <code key={col} className="import-col-tag">{col}</code>)}
+            {spec.optional?.length > 0 && (
+              <>
+                <span className="import-col-sep">Opcionales:</span>
+                {spec.optional.map(col => <code key={col} className="import-col-tag is-optional">{col}</code>)}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      <p className="muted import-note">{spec.note}</p>
+      <div className="import-example-bar">
+        <div className="import-example-text">
+          Ejemplo: <code>{spec.sample || spec.example}</code>
+        </div>
+        <button type="button" className="button secondary" onClick={() => downloadTemplate(type)}>
+          <Download size={14}/> Descargar plantilla
+        </button>
+      </div>
+      {spec.needsSede && (
+        <label className="field import-sede-field">
+          <span>Sede de las salas (si el archivo no trae cod_sede)</span>
+          <select value={sede} disabled={busy} onChange={e => setSede(e.target.value)}>
+            <option value="">Selecciona…</option>
+            {sedes.map(s => <option key={s.id} value={s.cod_sede}>{s.cod_sede} · {s.nombre}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="field import-file">
+        <span>Archivo CSV</span>
+        <input key={type} type="file" accept=".csv,text/csv" disabled={busy} onChange={chooseFile}/>
+      </label>
       {fileName && <p className="muted">{fileName} · {rows.length} filas detectadas</p>}
       {rows.length > 0 && <div className="table-card import-preview"><div className="user-table-head"><strong>Vista previa</strong><span>Primeras {Math.min(5, rows.length)} de {rows.length}</span></div><div className="import-preview-grid" style={{'--columns': previewColumns.length}}>{previewColumns.map(col => <strong key={col}>{col}</strong>)}{rows.slice(0, 5).flatMap((row, i) => previewColumns.map(col => <span key={`${i}-${col}`}>{col === 'clave' ? '••••••••' : row[col] || '—'}</span>))}</div></div>}
-      <button className="button primary" disabled={!rows.length || busy} onClick={importRows}><FileUp size={16}/>{busy ? 'Importando…' : `Importar ${rows.length || ''} filas`}</button>
+      <div className="import-actions">
+        <button className="button primary" disabled={!rows.length || busy} onClick={importRows}><FileUp size={16}/>{busy ? 'Importando…' : `Importar ${rows.length || ''} filas`}</button>
+      </div>
     </section>
   </>;
 }

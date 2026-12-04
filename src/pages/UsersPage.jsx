@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Mail, Pencil, Plus, UserRound, UserX, X } from 'lucide-react';
+import { KeyRound, Mail, Pencil, Plus, Upload, UserRound, UserX } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { can } from '../lib/permissions.js';
 import { ErrorState, LoadingScreen, PageTitle, EmptyState } from '../components/Feedback.jsx';
@@ -18,6 +19,7 @@ export default function UsersPage() {
   const [form, setForm] = useState(null); // { uid|null, ...campos }
   const canCreate = can(profile, 'sistema_usuarios', 'ingresar');
   const canEdit = can(profile, 'sistema_usuarios', 'modificar');
+  const canImport = can(profile, 'importacion');
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -51,7 +53,20 @@ export default function UsersPage() {
 
   return <>
     <PageTitle eyebrow="SISTEMA" title="Usuarios del sistema" subtitle="Cuentas, perfil asignado, especialidades y vigencia. Los estudiantes no son usuarios: solo existen en la nómina."
-      action={canCreate ? <button className="button primary" disabled={Boolean(form)} onClick={() => { setNotice(''); setForm({ uid: null, ...blank }); }}><Plus size={16} /> Nueva cuenta</button> : null} />
+      action={(canImport || canCreate) ? (
+        <div className="title-actions">
+          {canImport && (
+            <Link className="button secondary" to="/importacion?tipo=usuarios">
+              <Upload size={16} /> Carga masiva de usuarios
+            </Link>
+          )}
+          {canCreate && (
+            <button className="button primary" disabled={Boolean(form)} onClick={() => { setNotice(''); setForm({ uid: null, ...blank }); }}>
+              <Plus size={16} /> Nueva cuenta
+            </button>
+          )}
+        </div>
+      ) : null} />
     {error && <div className="form-error inline-error" role="alert">{error}</div>}
     {notice && <div className="form-success" role="status">{notice}</div>}
     {form && (

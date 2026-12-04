@@ -2,6 +2,7 @@ import { assertRecordAccess, can, canActOnRecord, requireUser } from '../../serv
 import { audit } from '../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../server/firebaseAdmin.js';
 import { sanitizeRecord } from '../../server/validation.js';
+import { formatCleanCode } from '../../server/recordNumbers.js';
 
 export default async function handler(req, res) {
   setNoStore(res);
@@ -11,7 +12,7 @@ export default async function handler(req, res) {
     const { ref, record } = await assertRecordAccess(user, recordId);
     if (req.method === 'GET') {
       await audit(user.db, user.FieldValue, { actor: user, action: 'record.read', recordId });
-      return res.status(200).json({ record: { id: ref.id, ...record } });
+      return res.status(200).json({ record: { id: ref.id, ...record, code: formatCleanCode(record.code, record.numeroSeq || record.numero) } });
     }
     if (req.method === 'PATCH') {
       if (!can(user, 'fichas', 'modificar') || !canActOnRecord(user, record)) throw httpError(403, 'Solo el docente responsable o un administrador puede editar esta ficha.');
@@ -30,7 +31,8 @@ export default async function handler(req, res) {
       await ref.update({ ...patch, status: nextStatus, updatedAt: user.FieldValue.serverTimestamp(), ...(record.status === 'correction_open' ? { approvedCorrectionId: user.FieldValue.delete() } : {}), ...(nextStatus === 'closed' ? { closedAt: user.FieldValue.serverTimestamp() } : {}) });
       await audit(user.db, user.FieldValue, { actor: user, action: record.status === 'correction_open' ? 'record.correct' : 'record.update', recordId, context: { before, after: patch, correctionId: record.approvedCorrectionId || null } });
       const updated = await ref.get();
-      return res.status(200).json({ record: { id: ref.id, ...updated.data() } });
+      const updatedData = updated.data();
+      return res.status(200).json({ record: { id: ref.id, ...updatedData, code: formatCleanCode(updatedData.code, updatedData.numeroSeq || updatedData.numero) } });
     }
     return methodNotAllowed(res, ['GET', 'PATCH']);
   } catch (error) { return publicError(res, error); }

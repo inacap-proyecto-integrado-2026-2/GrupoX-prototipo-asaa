@@ -2,6 +2,7 @@ import { assertRecordAccess, requirePermission, requireUser } from '../../../ser
 import { audit } from '../../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../../server/firebaseAdmin.js';
 import { sanitizeAccident } from '../../../server/accidents.js';
+import { formatCleanCode } from '../../../server/recordNumbers.js';
 import { validId } from '../../../server/auth.js';
 
 // Informes de accidente de una ficha. Colección propia ("accidentes") para poder consultarlos y reportarlos por sede, área y fecha.
@@ -39,7 +40,8 @@ export default async function handler(req, res) {
     const doc = {
       ...data,
       recordId: ref.id,
-      recordCode: record.code || ref.id,
+      recordNumero: record.numero || '',
+      recordCode: formatCleanCode(record.code, record.numeroSeq || record.numero) || record.numero || ref.id,
       recordActivity: record.activity || '',
       sede: record.sede || '', sedeCode: record.sedeCode || '',
       area: record.specialty || '', areaCode: record.areaCode || '',

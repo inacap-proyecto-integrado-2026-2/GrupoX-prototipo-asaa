@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { formatCleanCode } from './recordNumbers.js';
 
 /**
  * Formats a date string (YYYY-MM-DD) into Chilean Spanish readable format.
@@ -193,11 +194,17 @@ export async function generateRecordPdf(record) {
           correction_open: 'CORRECCIÓN APROBADA',
         }[record.status] || (record.status || 'REGISTRADA').toUpperCase();
 
+        const cleanCode = formatCleanCode(record.code, record.numeroSeq || record.numero) || record.numero || '—';
         const bannerY = doc.y;
         doc.rect(doc.page.margins.left, bannerY, pageWidth, 32).fillAndStroke(bgCard, lineGray);
 
         doc.fillColor(brandRed).font('Helvetica-Bold').fontSize(9)
-          .text(`CÓDIGO: ${record.code || record.id}`, doc.page.margins.left + 12, bannerY + 11, { width: 340, lineBreak: false });
+          .text(
+            record.numero ? `FICHA N.º ${record.numero}  ·  ${cleanCode}` : `CÓDIGO: ${cleanCode}`,
+            doc.page.margins.left + 12,
+            bannerY + 11,
+            { width: 350, lineBreak: false }
+          );
 
         doc.fillColor(record.status === 'closed' ? '#15804d' : '#b45309')
           .font('Helvetica-Bold').fontSize(9)
@@ -252,8 +259,9 @@ export async function generateRecordPdf(record) {
           { label: 'Fecha de Realización', value: formatDate(record.date) },
           { label: 'Docente Responsable', value: record.docente },
           { label: 'Sede Institucional', value: record.sede || '—' },
-          { label: 'Lugar / Taller / Laboratorio', value: record.place },
-          { label: 'Especialidad', value: record.specialty || '—' },
+          { label: 'Sala / Taller / Terreno', value: record.place },
+          { label: 'Área', value: record.specialty || '—' },
+          { label: 'Carrera', value: record.career || record.careerCode || '—' },
           { label: 'Asignatura y Sección', value: record.section || 'Sin sección' },
           { label: 'Nivel Técnico', value: record.level || '—' },
           { label: 'Modo de Registro', value: record.paper ? 'Transcrita desde documento físico' : 'Registro Digital Directo' },
@@ -372,48 +380,31 @@ export async function generateRecordPdf(record) {
           }
         }
 
-        // SECTION 5: FIRMA Y TRAZABILIDAD
+        // SECTION 5: FIRMA Y TRAZABILIDAD (Informe de accidente se emite en documento separado)
         drawSectionHeader('5. VALIDEZ, TRAZABILIDAD Y CIERRE');
         const now = new Date();
         const exportTimestamp = now.toLocaleString('es-CL', { timeZone: 'America/Santiago' });
         drawFieldGrid([
-          { label: 'Propietario / Creador', value: `${record.ownerName || 'Usuario'} (UID: ${record.ownerUid || '—'})` },
+          { label: 'Docente / Propietario', value: record.ownerName || record.docente || 'Usuario' },
           { label: 'Fecha de Exportación PDF', value: `${exportTimestamp} (Hora de Chile)` },
-          { label: 'N.º de ficha', value: record.numero || '—' },
-          { label: 'Identificador Interno Firestore', value: record.id },
+          { label: 'N.º Correlativo de Ficha', value: record.numero || '—' },
+          { label: 'Código Institucional', value: cleanCode },
           { label: 'Cierre Institucional', value: record.closedAt ? 'Cerrada formalmente con bloqueo de edición' : 'Ficha en preparación' },
+          {
+            label: 'Informes de Accidente Asociados',
+            value: record.accidentesCount
+              ? `${record.accidentesCount} informe(s) asociado(s) (documento PDF independiente)`
+              : 'Sin accidentes registrados',
+          },
         ]);
-
-        // SECTION 6: INFORMES DE ACCIDENTE (solo si la ficha tiene alguno)
-        (record.accidentes || []).forEach((acc, idx) => {
-          drawSectionHeader(`6.${idx + 1} INFORME DE ACCIDENTE`);
-          drawFieldGrid([
-            { label: 'Fecha y hora del suceso', value: String(acc.fechaHora || '').replace('T', ' ') },
-            { label: 'Momento', value: `${acc.momento || '—'} de la actividad` },
-            { label: 'Personas afectadas', value: (acc.involucrados || []).map(p => `${p.nombre} (${p.rut}, ${p.tipo})`).join('; ') || '—' },
-            { label: 'Descripción', value: acc.descripcion },
-            { label: 'Causa probable', value: acc.causaProbable || '—' },
-            { label: 'Medidas inmediatas y derivación', value: acc.medidas },
-            { label: 'Reportado por', value: acc.reportadoPor },
-          ]);
-          const images = [...(acc.fotos || []).map(f => ({ data: f, w: 150, h: 110 })), ...(acc.firma ? [{ data: acc.firma, w: 150, h: 48, caption: 'Firma' }] : [])];
-          images.forEach(img => {
-            const m = /^data:image\/(?:jpeg|png|webp);base64,(.+)$/.exec(img.data || '');
-            if (!m || /webp/.test(img.data.slice(0, 20))) return; // PDFKit no soporta WebP
-            if (doc.y > doc.page.height - img.h - 60) doc.addPage();
-            try {
-              doc.image(Buffer.from(m[1], 'base64'), doc.page.margins.left + 6, doc.y + 2, { fit: [img.w * 2, img.h] });
-              doc.y += img.h + 8;
-              if (img.caption) doc.fillColor(muted).font('Helvetica').fontSize(7.5).text(`${img.caption}: ${acc.reportadoPor || ''}`, doc.page.margins.left + 6, doc.y - 6);
-            } catch { /* imagen dañada: se omite sin romper el PDF */ }
-          });
-        });
       }
 
-      // Add Footer & Page Numbers across all buffered pages
+      // Add Footer & Page Numbers across all buffered pages without triggering extra blank pages
       const totalPages = doc.bufferedPageRange().count;
       for (let i = 0; i < totalPages; i++) {
         doc.switchToPage(i);
+        const savedBottom = doc.page.margins.bottom;
+        doc.page.margins.bottom = 0;
         const footerY = doc.page.height - 35;
         doc.rect(doc.page.margins.left, footerY - 5, pageWidth, 0.5).fill(lineGray);
         doc.fillColor(muted).font('Helvetica').fontSize(7.5);
@@ -423,14 +414,201 @@ export async function generateRecordPdf(record) {
             : 'Documento oficial generado por la plataforma ASAA · INACAP · Todos los derechos reservados · Sujeto a auditoría inmutable',
           doc.page.margins.left,
           footerY,
-          { width: pageWidth - 80 }
+          { width: pageWidth - 80, lineBreak: false }
         );
         doc.text(
           `Página ${i + 1} de ${totalPages}`,
           doc.page.margins.left + pageWidth - 70,
           footerY,
-          { width: 70, align: 'right' }
+          { width: 70, align: 'right', lineBreak: false }
         );
+        doc.page.margins.bottom = savedBottom;
+      }
+
+      doc.end();
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+/**
+ * Generates an independent PDF document for an Accident Report associated with an ASAA record.
+ * @param {Object} record - The parent ASAA record
+ * @param {Object} accident - The accident document from Firestore
+ * @returns {Promise<Buffer>}
+ */
+export async function generateAccidentPdf(record, accident) {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({
+        size: 'LETTER',
+        margins: { top: 38, bottom: 44, left: 42, right: 42 },
+        bufferPages: true,
+      });
+
+      const chunks = [];
+      doc.on('data', chunk => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      const brandRed = '#d6001c';
+      const ink = '#20242c';
+      const muted = '#606773';
+      const lineGray = '#e2e5e9';
+      const bgCard = '#f7f8fa';
+      const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+      const cleanCode = formatCleanCode(record.code, record.numeroSeq || record.numero) || record.numero || '—';
+
+      doc.rect(doc.page.margins.left, 38, pageWidth, 5).fill(brandRed);
+      doc.y = 50;
+
+      const drawSectionHeader = title => {
+        if (doc.y > doc.page.height - 105) doc.addPage();
+        doc.moveDown(0.4);
+        const y = doc.y;
+        doc.rect(doc.page.margins.left, y, 3, 14).fill(brandRed);
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(10.5).text(`  ${title}`, doc.page.margins.left + 6, y + 1.5);
+        doc.moveDown(0.35);
+      };
+
+      const drawFieldGrid = fields => {
+        const colWidth = (pageWidth - 10) / 2;
+        for (let i = 0; i < fields.length; i += 2) {
+          if (doc.y > doc.page.height - 70) doc.addPage();
+          const startY = doc.y;
+          const left = fields[i];
+          const right = fields[i + 1];
+
+          doc.fillColor(muted).font('Helvetica').fontSize(8.5).text(left.label.toUpperCase(), doc.page.margins.left, startY, { width: colWidth });
+          doc.fillColor(ink).font('Helvetica-Bold').fontSize(9).text(String(left.value || '—'), doc.page.margins.left, startY + 10, { width: colWidth });
+          const leftEndY = doc.y;
+
+          let rightEndY = startY;
+          if (right) {
+            doc.fillColor(muted).font('Helvetica').fontSize(8.5).text(right.label.toUpperCase(), doc.page.margins.left + colWidth + 10, startY, { width: colWidth });
+            doc.fillColor(ink).font('Helvetica-Bold').fontSize(9).text(String(right.value || '—'), doc.page.margins.left + colWidth + 10, startY + 10, { width: colWidth });
+            rightEndY = doc.y;
+          }
+          doc.y = Math.max(leftEndY, rightEndY) + 6;
+        }
+      };
+
+      doc.fillColor(brandRed).font('Helvetica-Bold').fontSize(10).text('INACAP · SEGURIDAD EN TALLERES Y LABORATORIOS', { characterSpacing: 1 });
+      doc.fillColor(ink).fontSize(16).text('INFORME DE ACCIDENTE EN ACTIVIDAD ACADÉMICA', { characterSpacing: 0.4 });
+      doc.fillColor(muted).font('Helvetica').fontSize(9).text('Documento independiente asociado al registro de Ficha de Actividad Académica Segura (ASAA).');
+      doc.moveDown(0.6);
+
+      const bannerY = doc.y;
+      doc.rect(doc.page.margins.left, bannerY, pageWidth, 32).fillAndStroke('#fff5f5', '#f3c6cc');
+      doc.fillColor(brandRed).font('Helvetica-Bold').fontSize(9)
+        .text(`FICHA ASOCIADA: ${record.numero ? `${record.numero} · ` : ''}${cleanCode}`, doc.page.margins.left + 12, bannerY + 11, { width: 350, lineBreak: false });
+      doc.fillColor('#9a3412').font('Helvetica-Bold').fontSize(9)
+        .text(`MOMENTO: ${(accident.momento || '—').toUpperCase()}`, doc.page.margins.left + pageWidth - 150, bannerY + 11, { width: 140, align: 'right', lineBreak: false });
+      doc.y = bannerY + 40;
+
+      drawSectionHeader('1. FICHA ASAA ASOCIADA');
+      drawFieldGrid([
+        { label: 'Actividad o Trabajo', value: record.activity },
+        { label: 'Docente Responsable', value: record.docente },
+        { label: 'Sede Institucional', value: record.sede || '—' },
+        { label: 'Sala / Taller / Terreno', value: record.place || '—' },
+        { label: 'Área', value: record.specialty || '—' },
+        { label: 'Carrera', value: record.career || record.careerCode || '—' },
+        { label: 'Asignatura y Sección', value: record.section || 'Sin sección' },
+        { label: 'Fecha de la Actividad', value: formatDate(record.date) },
+      ]);
+
+      drawSectionHeader('2. ANTECEDENTES DEL SUCESO Y PERSONAS AFECTADAS');
+      drawFieldGrid([
+        { label: 'Fecha y Hora del Suceso', value: String(accident.fechaHora || '').replace('T', ' ') },
+        { label: 'Momento respecto a la Actividad', value: `${accident.momento || '—'} de la actividad` },
+        { label: 'Reportado por', value: accident.reportadoPor || '—' },
+        { label: 'Total de Personas Afectadas', value: `${(accident.involucrados || []).length}` },
+      ]);
+
+      const people = accident.involucrados || [];
+      if (people.length) {
+        doc.moveDown(0.2);
+        const thY = doc.y;
+        doc.rect(doc.page.margins.left, thY, pageWidth, 18).fillAndStroke(bgCard, lineGray);
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(8);
+        doc.text('NOMBRE COMPLETO', doc.page.margins.left + 8, thY + 5, { width: 250 });
+        doc.text('RUT', doc.page.margins.left + 265, thY + 5, { width: 120 });
+        doc.text('ROL / TIPO', doc.page.margins.left + 395, thY + 5, { width: 110 });
+        doc.y = thY + 22;
+
+        people.forEach((p, idx) => {
+          if (doc.y > doc.page.height - 60) doc.addPage();
+          const rowY = doc.y;
+          if (idx % 2 === 1) doc.rect(doc.page.margins.left, rowY - 2, pageWidth, 16).fill('#fbfcfd');
+          doc.fillColor(ink).font('Helvetica').fontSize(8.5).text(p.nombre || '—', doc.page.margins.left + 8, rowY, { width: 250 });
+          doc.fillColor(muted).font('Helvetica').fontSize(8.5).text(p.rut || '—', doc.page.margins.left + 265, rowY, { width: 120 });
+          doc.fillColor(ink).font('Helvetica-Bold').fontSize(8).text(p.tipo || 'Estudiante', doc.page.margins.left + 395, rowY, { width: 110 });
+          doc.y = rowY + 16;
+        });
+      }
+
+      drawSectionHeader('3. DESCRIPCIÓN, CAUSA PROBABLE Y MEDIDAS');
+      const drawBlock = (label, textVal) => {
+        if (doc.y > doc.page.height - 80) doc.addPage();
+        doc.fillColor(muted).font('Helvetica-Bold').fontSize(8.5).text(label.toUpperCase(), doc.page.margins.left);
+        doc.moveDown(0.15);
+        doc.fillColor(ink).font('Helvetica').fontSize(9).text(String(textVal || '—'), doc.page.margins.left, doc.y, { width: pageWidth });
+        doc.moveDown(0.45);
+      };
+      drawBlock('Descripción de lo ocurrido', accident.descripcion);
+      drawBlock('Causa probable', accident.causaProbable || 'No especificada');
+      drawBlock('Medidas inmediatas y derivación', accident.medidas);
+
+      const photos = accident.fotos || [];
+      if (photos.length || accident.firma) {
+        drawSectionHeader('4. EVIDENCIA FOTOGRÁFICA Y FIRMA DE REPORTE');
+        const images = [
+          ...photos.map((f, i) => ({ data: f, w: 180, h: 125, caption: `Evidencia fotográfica ${i + 1}` })),
+          ...(accident.firma ? [{ data: accident.firma, w: 160, h: 55, caption: `Firma de quien reporta (${accident.reportadoPor || ''})` }] : []),
+        ];
+        images.forEach(img => {
+          const m = /^data:image\/(?:jpeg|png|webp);base64,(.+)$/.exec(img.data || '');
+          if (!m || /webp/.test(img.data.slice(0, 20))) return;
+          if (doc.y > doc.page.height - img.h - 65) doc.addPage();
+          try {
+            doc.image(Buffer.from(m[1], 'base64'), doc.page.margins.left + 6, doc.y + 2, { fit: [img.w * 2, img.h] });
+            doc.y += img.h + 6;
+            if (img.caption) {
+              doc.fillColor(muted).font('Helvetica').fontSize(8).text(img.caption, doc.page.margins.left + 6, doc.y);
+              doc.moveDown(0.4);
+            }
+          } catch { /* imagen dañada: se omite sin romper el PDF */ }
+        });
+      }
+
+      const exportTimestamp = new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago' });
+      doc.moveDown(0.3);
+      doc.fillColor(muted).font('Helvetica').fontSize(8)
+        .text(`Emitido el ${exportTimestamp} (Hora de Chile) · Asociado a Ficha ${record.numero || cleanCode}`, doc.page.margins.left);
+
+      const totalPages = doc.bufferedPageRange().count;
+      for (let i = 0; i < totalPages; i++) {
+        doc.switchToPage(i);
+        const savedBottom = doc.page.margins.bottom;
+        doc.page.margins.bottom = 0;
+        const footerY = doc.page.height - 35;
+        doc.rect(doc.page.margins.left, footerY - 5, pageWidth, 0.5).fill(lineGray);
+        doc.fillColor(muted).font('Helvetica').fontSize(7.5);
+        doc.text(
+          'Informe oficial de accidente generado por la plataforma ASAA · INACAP · Documento independiente sujeto a auditoría',
+          doc.page.margins.left,
+          footerY,
+          { width: pageWidth - 80, lineBreak: false }
+        );
+        doc.text(
+          `Página ${i + 1} de ${totalPages}`,
+          doc.page.margins.left + pageWidth - 70,
+          footerY,
+          { width: 70, align: 'right', lineBreak: false }
+        );
+        doc.page.margins.bottom = savedBottom;
       }
 
       doc.end();

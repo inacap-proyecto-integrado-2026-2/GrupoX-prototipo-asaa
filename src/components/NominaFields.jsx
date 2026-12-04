@@ -19,9 +19,10 @@ export default function NominaFields({ draft, setDraft, catalog, failed, profile
   if (failed || !catalog.subjects.length) {
     return <>
       <Field label="Sede"><input maxLength="150" value={draft.sede || ''} onChange={e => set({ sede: e.target.value })}/></Field>
-      <Field label="Especialidad">
+      <Field label="Área">
         <select value={draft.specialty} onChange={e => set({ specialty: e.target.value })}>{legacySpecialties.map(s => <option key={s}>{s}</option>)}</select>
       </Field>
+      <Field label="Carrera"><input maxLength="150" value={draft.career || ''} onChange={e => set({ career: e.target.value })} placeholder="Ej. Ingeniería en Automatización"/></Field>
       <Field label="Código de asignatura (nómina)"><input maxLength="80" value={subjectCode} onChange={e => set({ subjectCode: e.target.value.trim() })} placeholder="Ej. EEL401"/></Field>
       <Field label="Sección (nómina)"><input maxLength="80" value={draft.sectionCode || ''} onChange={e => set({ sectionCode: e.target.value.trim() })} placeholder="Ej. C1"/></Field>
       <Field label="Período (nómina)"><input maxLength="80" value={draft.period || ''} onChange={e => set({ period: e.target.value.trim() })} placeholder="Ej. 2026-2"/></Field>
@@ -54,12 +55,25 @@ export default function NominaFields({ draft, setDraft, catalog, failed, profile
   const uniqueSections = [...new Map(subjectSections.map(s => [sectionKey(s.sectionCode, s.period), s])).values()];
 
   const nameOf = (list, code) => list.find(x => x.code === code)?.name || '';
-  const chooseSede = code => set({ sedeCode: code, sede: nameOf(sedes, code), areaCode: '', careerCode: '', specialty: '' });
-  const chooseArea = code => set({ areaCode: code, specialty: nameOf(areas, code), careerCode: '' });
+  const chooseSede = code => {
+    const keepRoom = !code || !draft.roomCode || (catalog.salas || []).some(r => r.code === draft.roomCode && r.sedeCode === code);
+    set({
+      sedeCode: code,
+      sede: nameOf(sedes, code),
+      areaCode: '',
+      careerCode: '',
+      career: '',
+      specialty: '',
+      ...(keepRoom ? {} : { roomCode: '', place: draft.place === 'Terreno' ? 'Terreno' : '' }),
+    });
+  };
+  const chooseArea = code => set({ areaCode: code, specialty: nameOf(areas, code), careerCode: '', career: '' });
+  const chooseCareer = code => set({ careerCode: code, career: nameOf(careers, code) });
 
   function chooseSubject(subject) {
     const options = sections.filter(s => s.subjectCode === subject.code);
     const only = new Set(options.map(s => sectionKey(s.sectionCode, s.period))).size === 1 ? options[0] : null;
+    const nextCareerCode = draft.careerCode || subject.careerCode;
     set({
       subjectCode: subject.code,
       sectionCode: only?.sectionCode || '',
@@ -68,7 +82,9 @@ export default function NominaFields({ draft, setDraft, catalog, failed, profile
       // La asignatura completa los filtros que estaban vacíos.
       sedeCode: draft.sedeCode || subject.sedeCode, sede: draft.sede || subject.sede,
       areaCode: draft.areaCode || subject.areaCode, specialty: draft.areaCode ? draft.specialty : nameOf(areas, subject.areaCode) || draft.specialty,
-      careerCode: draft.careerCode || subject.careerCode, levelCode: draft.levelCode || subject.level,
+      careerCode: nextCareerCode,
+      career: draft.career || nameOf(careers, nextCareerCode) || subject.career || '',
+      levelCode: draft.levelCode || subject.level,
     });
     setQuery('');
   }
@@ -94,8 +110,8 @@ export default function NominaFields({ draft, setDraft, catalog, failed, profile
       </select>
     </Field>
     <Field label="Carrera">
-      <select value={draft.careerCode || ''} onChange={e => set({ careerCode: e.target.value })}>
-        <option value="">Todas las carreras</option>
+      <select value={draft.careerCode || ''} onChange={e => chooseCareer(e.target.value)}>
+        <option value="">{draft.career && !draft.careerCode ? `${draft.career} (sin código)` : 'Todas las carreras'}</option>
         {careerOptions.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
       </select>
     </Field>

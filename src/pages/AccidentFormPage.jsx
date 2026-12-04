@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Camera, Plus, Search, Trash2, UserCheck } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { ErrorState, LoadingScreen, PageTitle } from '../components/Feedback.jsx';
 import { api } from '../services/api.js';
+import './accident.css';
 
 const MOMENTOS = ['Antes', 'Durante', 'Después'];
 const MAX_PHOTOS = 3;
@@ -81,6 +82,8 @@ export default function AccidentFormPage() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ momento: 'Durante', fechaHora: nowChile(), descripcion: '', causaProbable: '', medidas: '', reportadoPor: profile?.name || profile?.nombre || '' });
   const [involucrados, setInvolucrados] = useState([emptyPerson()]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [attendeeQuery, setAttendeeQuery] = useState('');
   const [fotos, setFotos] = useState([]);
   const [firma, setFirma] = useState('');
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
@@ -103,6 +106,35 @@ export default function AccidentFormPage() {
   }
   const setPerson = (i, k, v) => setInvolucrados(list => list.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
 
+  const attendees = useMemo(() => {
+    const list = (record?.attendance || []).filter(a => a.name || a.rut || a.matricula);
+    const rank = { Presente: 0, Atraso: 1, Pendiente: 2, Ausente: 3 };
+    return [...list].sort((a, b) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9) || String(a.name || '').localeCompare(String(b.name || ''), 'es'));
+  }, [record]);
+
+  const filteredAttendees = useMemo(() => {
+    const q = attendeeQuery.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!q) return attendees;
+    return attendees.filter(a => {
+      const hay = `${a.name || ''} ${a.rut || ''} ${a.matricula || ''}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      return hay.includes(q);
+    });
+  }, [attendees, attendeeQuery]);
+
+  function pickAttendee(person) {
+    const rut = person.rut || person.matricula || '';
+    const nombre = person.name || '';
+    setInvolucrados(current => {
+      if (rut && current.some(p => p.rut.trim() === rut.trim())) return current;
+      const emptyIdx = current.findIndex(p => !p.rut.trim() && !p.nombre.trim());
+      const entry = { rut, nombre, tipo: 'Estudiante' };
+      if (emptyIdx !== -1) return current.map((p, i) => (i === emptyIdx ? entry : p));
+      if (current.length >= 20) return current;
+      return [...current, entry];
+    });
+    setAttendeeQuery('');
+  }
+
   async function submit(e) {
     e.preventDefault();
     setError('');
@@ -122,7 +154,7 @@ export default function AccidentFormPage() {
       <div className="flow-top">
         <Link className="back-link" to={`/registros/${recordId}`}><ArrowLeft size={17} /> Volver a la ficha</Link>
       </div>
-      <PageTitle eyebrow={record.code || record.id} title="Informe de accidente" subtitle={`${record.activity} · ${record.sede || 'Sin sede'} · ${record.place || 'Sin lugar'}`} />
+      <PageTitle eyebrow={record.numero ? `Ficha ${record.numero}` : record.code || record.id} title="Informe de accidente" subtitle={`${record.activity} · ${record.sede || 'Sin sede'} · ${record.place || 'Sin lugar'}`} />
       <form className="accident-form" onSubmit={submit}>
         {error && <div className="form-error inline-error">{error}</div>}
         <fieldset>
@@ -136,6 +168,68 @@ export default function AccidentFormPage() {
         </fieldset>
         <fieldset>
           <legend>Personas afectadas</legend>
+          {attendees.length > 0 && (
+            <div className="attendee-picker-box">
+              <div className="attendee-picker-top">
+                <div>
+                  <strong>Asistentes registrados en la ficha ({attendees.length})</strong>
+                  <span> · Selecciona o busca por nombre o RUT para autocompletar</span>
+                </div>
+                <button
+                  type="button"
+                  className="button small secondary"
+                  onClick={() => setPickerOpen(v => !v)}
+                >
+                  <Search size={13} /> {pickerOpen ? 'Ocultar buscador' : 'Buscar dentro de los asistentes'}
+                </button>
+              </div>
+              {!pickerOpen ? (
+                <select
+                  aria-label="Seleccionar estudiante de la lista de asistentes"
+                  value=""
+                  onChange={e => {
+                    const idx = Number(e.target.value);
+                    if (!Number.isNaN(idx) && attendees[idx]) pickAttendee(attendees[idx]);
+                  }}
+                >
+                  <option value="">Seleccionar estudiante con RUT desde los asistentes…</option>
+                  {attendees.map((a, idx) => (
+                    <option key={`${a.rut || a.matricula || a.name}-${idx}`} value={idx}>
+                      {a.name || 'Sin nombre'} — {a.rut || a.matricula || 'Sin RUT'} ({a.state || 'Pendiente'})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <>
+                  <div className="attendee-search-row">
+                    <input
+                      type="search"
+                      value={attendeeQuery}
+                      onChange={e => setAttendeeQuery(e.target.value)}
+                      placeholder="Buscar asistente por nombre o RUT…"
+                      autoFocus
+                    />
+                  </div>
+                  <ul className="attendee-picker-results" role="listbox">
+                    {filteredAttendees.map((a, idx) => (
+                      <li key={`${a.rut || a.matricula || a.name}-${idx}`}>
+                        <button type="button" className="attendee-picker-btn" onClick={() => pickAttendee(a)}>
+                          <span>
+                            <strong>{a.name || 'Sin nombre'}</strong>{' '}
+                            <small>· RUT: {a.rut || a.matricula || 'No registrado'}</small>
+                          </span>
+                          <small><UserCheck size={12} /> {a.state || 'Pendiente'} · Agregar</small>
+                        </button>
+                      </li>
+                    ))}
+                    {!filteredAttendees.length && (
+                      <li className="attendee-picker-empty">Ningún asistente coincide con la búsqueda.</li>
+                    )}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
           {involucrados.map((p, i) => (
             <div className="accident-person" key={i}>
               <input placeholder="RUT (12345678-5)" value={p.rut} onChange={e => setPerson(i, 'rut', e.target.value)} required />
@@ -147,7 +241,7 @@ export default function AccidentFormPage() {
             </div>
           ))}
           {involucrados.length < 20 && (
-            <button type="button" className="button small secondary" onClick={() => setInvolucrados(l => [...l, emptyPerson()])}><Plus size={14} /> Agregar persona</button>
+            <button type="button" className="button small secondary" onClick={() => setInvolucrados(l => [...l, emptyPerson()])}><Plus size={14} /> Agregar otra persona</button>
           )}
         </fieldset>
         <fieldset>
@@ -174,7 +268,7 @@ export default function AccidentFormPage() {
           <SignaturePad onChange={setFirma} />
         </fieldset>
         <div className="title-actions"><button className="button primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar informe'}</button></div>
-        <p className="field-hint">El informe no se puede editar después de guardado y se incluye en el PDF oficial de la ficha.</p>
+        <p className="field-hint">El informe no se puede editar después de guardado; queda asociado a la ficha y se puede imprimir en un PDF independiente.</p>
       </form>
     </>
   );

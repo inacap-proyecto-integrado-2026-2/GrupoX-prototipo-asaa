@@ -19,12 +19,24 @@ import StagesEditor from '../components/StagesEditor.jsx';
 import { useOffline } from '../lib/OfflineContext.jsx';
 import { TEMPLATE_FIELDS, mergeOptions, useFichaCatalog } from '../lib/fichaCatalog.js';
 import { getOfflineRecords, queueOfflineMutation } from '../lib/offlineStore.js';
+import { can } from '../lib/permissions.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
+const nowTimeChile = () => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Santiago',
+    hourCycle: 'h23',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(new Date());
+  const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
+  return `${p.hour}:${p.minute}`;
+};
 const newRecord = profile => ({
   type: 'Práctica',
   activity: '',
   specialty: 'Electricidad y Electrónica',
+  career: '',
   date: today(),
   sede: 'San Pedro de la Paz',
   docente: profile?.name || profile?.email || '',
@@ -40,6 +52,7 @@ const newRecord = profile => ({
   activityCode: '',
   templateCode: '',
   place: '',
+  roomCode: '',
   level: 'Intermedio',
   equipment: [],
   ppe: [],
@@ -52,7 +65,7 @@ const newRecord = profile => ({
   far: false,
   farList: '',
   talkTopic: '',
-  talkStart: '09:00',
+  talkStart: nowTimeChile(),
   talkDuration: '5',
   talkDone: false,
   loto: false,
@@ -80,6 +93,9 @@ export default function RecordFormPage() {
   const [notice, setNotice] = useState('');
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [customPlace, setCustomPlace] = useState(false);
+  const [newActForm, setNewActForm] = useState(null); // { cod_act, nom_act }
+  const [extraActTypes, setExtraActTypes] = useState([]);
   const steps = draft.type === 'Teórica' ? stepsTheory : stepsPractice;
   const currentStep = steps[step];
 
@@ -121,14 +137,15 @@ export default function RecordFormPage() {
     api(`/records/${copyFrom}`)
       .then(({ record: source }) => {
         if (!active) return;
-        const keep = ['type', 'activity', 'specialty', 'sede', 'section', 'subjectCode', 'sectionCode', 'period', 'place', 'level',
+        const keep = ['type', 'activity', 'specialty', 'career', 'sede', 'sedeCode', 'areaCode', 'careerCode', 'levelCode', 'jornadaCode', 'activityCode', 'templateCode', 'section', 'subjectCode', 'sectionCode', 'period', 'place', 'roomCode', 'level',
           'equipment', 'ppe', 'environment', 'controls', 'risks', 'stages', 'executionStaff', 'observations', 'far', 'farList',
-          'talkTopic', 'talkStart', 'talkDuration', 'loto'];
+          'talkTopic', 'talkDuration', 'loto'];
         const copied = Object.fromEntries(keep.filter(k => source[k] !== undefined).map(k => [k, source[k]]));
         setDraft({
           ...newRecord(profile),
           ...copied,
-          attendance: (source.attendance || []).map(a => ({ name: a.name, matricula: a.matricula, state: 'Pendiente', method: 'Nómina', time: '' })),
+          talkStart: nowTimeChile(),
+          attendance: (source.attendance || []).map(a => ({ name: a.name, rut: a.rut, matricula: a.matricula, state: 'Pendiente', method: 'Registro docente', time: '' })),
         });
         setNotice(`Ficha precargada como copia de ${source.code || 'la ficha original'}. Revisa fecha y datos antes de guardar.`);
       })
@@ -203,21 +220,31 @@ export default function RecordFormPage() {
   }, [rosterKey, loading]);
 
   const { catalog, failed: catalogFailed } = useFichaCatalog();
-  const activityTypes = catalog?.activityTypes || [];
+  const activityTypes = [...(catalog?.activityTypes || []), ...extraActTypes];
+  const roomOptions = (catalog?.salas || []).filter(r => !draft.sedeCode || r.sedeCode === draft.sedeCode);
   const typeTemplates = (catalog?.templates || []).filter(t => t.activityCode === draft.activityCode);
   const template = (catalog?.templates || []).find(t => t.code === draft.templateCode);
   const suggested = useRef({ ppe: [], equipment: [], environment: [], controls: [] });
+  const canCreateMaster = can(profile, 'mantenedores', 'ingresar');
 
-  // Ficha nueva: con catálogo cargado se parte sin sede/área por defecto, y se propone el área del usuario si es una sola.
+  // Ficha nueva: con catálogo cargado se parte sin sede/área por defecto, y se propone el área y carrera del usuario si es una sola.
   const catalogApplied = useRef(false);
   useEffect(() => {
     if (!catalog?.subjects?.length || recordId || catalogApplied.current) return;
     catalogApplied.current = true;
-    const myAreas = [...new Set((profile?.especialidades || []).map(c => catalog.careers?.find(x => x.code === c)?.areaCode).filter(Boolean))];
+    const myCareers = (profile?.especialidades || []).map(c => catalog.careers?.find(x => x.code === c)).filter(Boolean);
+    const singleCareer = myCareers.length === 1 ? myCareers[0] : null;
+    const myAreas = [...new Set(myCareers.map(c => c.areaCode).filter(Boolean))];
     const area = myAreas.length === 1 ? catalog.areas.find(a => a.code === myAreas[0]) : null;
     const sede = area ? catalog.sedes.find(x => x.code === area.sedeCode) : null;
     setDraft(current => (current.areaCode || current.sedeCode ? current : {
-      ...current, sede: sede?.name || '', sedeCode: sede?.code || '', specialty: area?.name || '', areaCode: area?.code || '',
+      ...current,
+      sede: sede?.name || '',
+      sedeCode: sede?.code || '',
+      specialty: area?.name || '',
+      areaCode: area?.code || '',
+      careerCode: singleCareer?.code || '',
+      career: singleCareer?.name || '',
     }));
   }, [catalog, recordId, profile]);
 
@@ -232,10 +259,20 @@ export default function RecordFormPage() {
     setDraft(next);
   }
   function chooseActivityType(code) {
+    const prevType = activityTypes.find(t => t.code === draft.activityCode);
+    const pickedType = activityTypes.find(t => t.code === code);
     const templates = (catalog?.templates || []).filter(t => t.activityCode === code);
     // Con una sola plantilla para el tipo, se aplica de inmediato.
     const only = templates.length === 1 ? templates[0] : null;
-    const next = { ...draft, activityCode: code, templateCode: '' };
+    const shouldSyncTitle = pickedType && (!draft.activity.trim() || (prevType && draft.activity === prevType.name));
+    const nextActivity = shouldSyncTitle ? pickedType.name : draft.activity;
+    const next = {
+      ...draft,
+      activityCode: code,
+      templateCode: '',
+      activity: nextActivity,
+      talkTopic: shouldSyncTitle && (!draft.talkTopic || draft.talkTopic === draft.activity) ? nextActivity : draft.talkTopic,
+    };
     for (const field of Object.values(TEMPLATE_FIELDS)) {
       next[field] = (draft[field] || []).filter(v => !suggested.current[field].includes(v));
       suggested.current[field] = [];
@@ -249,6 +286,45 @@ export default function RecordFormPage() {
       next.templateCode = only.code;
     }
     setDraft(next);
+  }
+
+  async function createQuickActivityType() {
+    if (!newActForm?.cod_act?.trim() || !newActForm?.nom_act?.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      const code = newActForm.cod_act.trim().toUpperCase().replace(/\s+/g, '_');
+      const name = newActForm.nom_act.trim();
+      await api('/mantenedores?resource=tipos_actividad', { method: 'POST', body: { cod_act: code, nom_act: name } });
+      setExtraActTypes(list => [...list, { code, name }]);
+      setDraft(current => ({
+        ...current,
+        activityCode: code,
+        activity: current.activity.trim() || name,
+        talkTopic: current.talkTopic?.trim() || current.activity.trim() || name,
+      }));
+      setNewActForm(null);
+      setNotice(`Tipo de actividad «${name}» creado y seleccionado.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handlePlaceSelect(value) {
+    if (value === '__otro__') {
+      setCustomPlace(true);
+      setDraft(current => ({ ...current, roomCode: '', place: '' }));
+      return;
+    }
+    setCustomPlace(false);
+    if (value === 'Terreno' || value === '') {
+      setDraft(current => ({ ...current, roomCode: '', place: value }));
+      return;
+    }
+    const found = roomOptions.find(r => r.name === value || r.code === value);
+    setDraft(current => ({ ...current, roomCode: found?.code || '', place: found?.name || value }));
   }
 
   const update = (key, value) => setDraft(current => {
@@ -416,13 +492,22 @@ export default function RecordFormPage() {
                     placeholder="Ej. Medición de circuitos de control"
                   />
                 </Field>
-                {activityTypes.length > 0 && draft.type === 'Práctica' && (
+                {(activityTypes.length > 0 || canCreateMaster) && draft.type === 'Práctica' && (
                   <>
-                    <Field label="Tipo de actividad">
+                    <Field label="Tipo de actividad práctica">
                       <select value={draft.activityCode || ''} onChange={e => chooseActivityType(e.target.value)}>
                         <option value="">Selecciona el tipo de actividad</option>
                         {activityTypes.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}
                       </select>
+                      {canCreateMaster && !newActForm && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setNewActForm({ cod_act: '', nom_act: draft.activity || '' })}
+                        >
+                          <Plus size={13} /> Crear nuevo tipo de actividad
+                        </button>
+                      )}
                     </Field>
                     <Field label="Plantilla de seguridad">
                       <select value={draft.templateCode || ''} disabled={!draft.activityCode} onChange={e => applyTemplate(typeTemplates.find(t => t.code === e.target.value))}>
@@ -430,6 +515,40 @@ export default function RecordFormPage() {
                         {typeTemplates.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}
                       </select>
                     </Field>
+                    {newActForm && (
+                      <div className="stage-editor" style={{ gridColumn: '1 / -1' }}>
+                        <div className="stage-editor-title">Nuevo tipo de actividad práctica</div>
+                        <div className="form-grid">
+                          <Field label="Código" required>
+                            <input
+                              maxLength="40"
+                              value={newActForm.cod_act}
+                              onChange={e => setNewActForm(v => ({ ...v, cod_act: e.target.value }))}
+                              placeholder="Ej. SOLD_ARCO"
+                            />
+                          </Field>
+                          <Field label="Nombre del tipo de actividad" required>
+                            <input
+                              maxLength="200"
+                              value={newActForm.nom_act}
+                              onChange={e => setNewActForm(v => ({ ...v, nom_act: e.target.value }))}
+                              placeholder="Ej. Soldadura al arco"
+                            />
+                          </Field>
+                        </div>
+                        <div className="stage-editor-actions">
+                          <button type="button" className="button small secondary" onClick={() => setNewActForm(null)}>Cancelar</button>
+                          <button
+                            type="button"
+                            className="button small primary"
+                            disabled={busy || !newActForm.cod_act.trim() || !newActForm.nom_act.trim()}
+                            onClick={createQuickActivityType}
+                          >
+                            <Check size={14} /> Crear actividad
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     {template && <p className="nomina-hint">Al elegir la plantilla se marcan como sugeridos los EPP, equipos, condiciones y medidas del paso Seguridad. Puedes ajustarlos.</p>}
                   </>
                 )}
@@ -441,7 +560,30 @@ export default function RecordFormPage() {
                 </Field>
                 <NominaFields draft={draft} setDraft={setDraft} catalog={catalog} failed={catalogFailed} profile={profile} />
                 <Field label="Sala / taller / laboratorio / terreno" required>
-                  <input maxLength="200" value={draft.place} onChange={e => update('place', e.target.value)} />
+                  <select
+                    value={customPlace ? '__otro__' : draft.place || ''}
+                    onChange={e => handlePlaceSelect(e.target.value)}
+                  >
+                    <option value="">Selecciona sala, taller o terreno…</option>
+                    {roomOptions.map(r => (
+                      <option key={r.code} value={r.name}>
+                        {r.name} ({r.code})
+                      </option>
+                    ))}
+                    <option value="Terreno">Terreno</option>
+                    {!customPlace && draft.place && draft.place !== 'Terreno' && !roomOptions.some(r => r.name === draft.place) && (
+                      <option value={draft.place}>{draft.place}</option>
+                    )}
+                    <option value="__otro__">Otra sala / lugar (escribir)…</option>
+                  </select>
+                  {customPlace && (
+                    <input
+                      maxLength="200"
+                      value={draft.place}
+                      onChange={e => update('place', e.target.value)}
+                      placeholder="Escribe la sala, taller o lugar específico"
+                    />
+                  )}
                 </Field>
                 <Field label="Nivel técnico de la actividad">
                   <select value={draft.level} onChange={e => update('level', e.target.value)}>
@@ -838,9 +980,11 @@ function Review({ draft }) {
         <Line label="Trabajo" value={draft.activity} />
         <Line label="Fecha" value={draft.date} />
         <Line label="Sede" value={draft.sede} />
+        <Line label="Área" value={draft.specialty} />
+        <Line label="Carrera" value={draft.career || draft.careerCode} />
         <Line label="Responsable" value={draft.docente} />
         <Line label="Asignatura / sección" value={draft.section} />
-        <Line label="Lugar" value={draft.place} />
+        <Line label="Sala / taller / terreno" value={draft.place} />
       </div>
       {draft.type === 'Práctica' && (
         <>
@@ -876,6 +1020,7 @@ function Review({ draft }) {
               <strong>Charla y participación</strong>
             </div>
             <Line label="Tema" value={draft.talkTopic} />
+            <Line label="Hora de inicio" value={draft.talkStart} />
             <Line label="Personas registradas" value={(draft.attendance || []).length} />
           </div>
         </>

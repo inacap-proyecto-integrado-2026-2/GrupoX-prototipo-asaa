@@ -2,7 +2,7 @@ import { canReadAllRecords, requirePermission, requireUser } from '../../server/
 import { audit } from '../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../server/firebaseAdmin.js';
 import { sanitizeRecord } from '../../server/validation.js';
-import { backfillNumbers, createWithNumber } from '../../server/recordNumbers.js';
+import { backfillNumbers, createWithNumber, formatCleanCode } from '../../server/recordNumbers.js';
 import { filterRecords, groupCompliance, history, options, row, usage } from '../../server/reports.js';
 
 const REPORTS = ['listado', 'cumplimiento', 'uso', 'historial', 'accidentes'];
@@ -14,7 +14,15 @@ async function report(user, q) {
   const result = { report: q.report };
   if (q.report === 'accidentes') {
     const snap = await db.collection('accidentes').limit(500).get();
-    const items = snap.docs.map(d => { const { fotos = [], firma, ...rest } = d.data(); return { id: d.id, ...rest, createdAt: undefined, fotosCount: fotos.length }; })
+    const rawDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const missingRecordIds = [...new Set(rawDocs.filter(a => !a.recordNumero && /-[A-Z0-9]{15,32}$/.test(String(a.recordCode || '')) && a.recordId).map(a => a.recordId))];
+    const recSnaps = missingRecordIds.length ? await Promise.all(missingRecordIds.map(id => db.collection('records').doc(id).get())) : [];
+    const recNumById = new Map(recSnaps.filter(s => s.exists).map(s => [s.id, s.data().numero || s.data().numeroSeq || '']));
+    const items = rawDocs.map(a => {
+      const { fotos = [], firma, ...rest } = a;
+      const seq = a.recordNumero || recNumById.get(a.recordId) || '';
+      return { ...rest, recordNumero: seq, recordCode: formatCleanCode(a.recordCode, seq), createdAt: undefined, fotosCount: fotos.length };
+    })
       .filter(a => (!q.desde || a.fechaHora.slice(0, 10) >= q.desde) && (!q.hasta || a.fechaHora.slice(0, 10) <= q.hasta)
         && (!q.sedeCode || a.sedeCode === q.sedeCode) && (!q.areaCode || a.areaCode === q.areaCode) && (!q.momento || a.momento === q.momento))
       .sort((a, b) => b.fechaHora.localeCompare(a.fechaHora));
@@ -59,7 +67,9 @@ export default async function handler(req, res) {
       const [snapshot, totalCount, practiceCount, openCount, closedCount] = await Promise.all([
         query.get(), scope.count().get(), scope.where('type', '==', 'Práctica').count().get(), scope.where('status', '==', 'open').count().get(), scope.where('status', '==', 'closed').count().get(),
       ]);
-      const records = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).sort((a, b) => String(b.createdAt?.toMillis?.() || '').localeCompare(String(a.createdAt?.toMillis?.() || '')));
+      const records = snapshot.docs
+        .map(doc => { const d = doc.data(); return { id: doc.id, ...d, code: formatCleanCode(d.code, d.numeroSeq || d.numero) }; })
+        .sort((a, b) => String(b.createdAt?.toMillis?.() || '').localeCompare(String(a.createdAt?.toMillis?.() || '')));
       await audit(user.db, user.FieldValue, { actor: user, action: 'records.list', context: { resultCount: records.length } });
       return res.status(200).json({ records, stats: { total: totalCount.data().count, practice: practiceCount.data().count, open: openCount.data().count, closed: closedCount.data().count } });
     }
@@ -67,12 +77,10 @@ export default async function handler(req, res) {
       requirePermission(user, 'fichas', 'ingresar');
       const data = sanitizeRecord(req.body);
       const ref = user.db.collection('records').doc();
-      const compact = value => String(value || 'NA').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 8) || 'NA';
-      const code = `ASAA-${compact(data.sede)}-${compact(data.place)}-${compact(data.docente)}-${String(data.date).replaceAll('-', '')}-${ref.id.toUpperCase()}`;
-      const record = { ...data, code, ownerUid: user.uid, ownerName: user.name, createdBy: user.uid, createdAt: user.FieldValue.serverTimestamp(), updatedAt: user.FieldValue.serverTimestamp(), status: 'open' };
-      const numero = await createWithNumber(user.db, ref, record);
+      const baseRecord = { ...data, ownerUid: user.uid, ownerName: user.name, createdBy: user.uid, createdAt: user.FieldValue.serverTimestamp(), updatedAt: user.FieldValue.serverTimestamp(), status: 'open' };
+      const { numero, code, numeroSeq } = await createWithNumber(user.db, ref, baseRecord);
       await audit(user.db, user.FieldValue, { actor: user, action: 'record.create', recordId: ref.id, context: { code, numero, type: data.type } });
-      return res.status(201).json({ record: { ...record, numero, id: ref.id, createdAt: null, updatedAt: null } });
+      return res.status(201).json({ record: { ...baseRecord, code, numero, numeroSeq, id: ref.id, createdAt: null, updatedAt: null } });
     }
     return methodNotAllowed(res, ['GET', 'POST']);
   } catch (error) { return publicError(res, error); }

@@ -18,7 +18,7 @@ function ChoiceList({ title, options, values, onChange }) {
 // setStages recibe una función (stages => nuevasStages) para no trabajar sobre un estado desactualizado.
 export default function StagesEditor({ stages = [], setStages, riskOptions, controlOptions }) {
   const saved = stages.filter(stage => stage.description?.trim());
-  const [editing, setEditing] = useState(() => (saved.length ? null : { index: null, ...emptyStage() }));
+  const [editing, setEditing] = useState(null);
   const editingRef = useRef(editing); editingRef.current = editing;
 
   const commit = current => {
@@ -34,23 +34,38 @@ export default function StagesEditor({ stages = [], setStages, riskOptions, cont
   useEffect(() => () => commit(editingRef.current), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = () => { commit(editing); setEditing(null); };
+  const cancel = () => { editingRef.current = null; setEditing(null); };
   const remove = index => { setStages(list => list.filter(s => s.description?.trim()).filter((_, i) => i !== index)); setEditing(v => (!v || v.index === null ? v : v.index === index ? null : v.index > index ? { ...v, index: v.index - 1 } : v)); };
   const edit = index => { commit(editing); setEditing({ index, ...emptyStage(), ...saved[index] }); };
 
   const editor = editing && <div className="stage-editor">
-      <div className="stage-editor-title">{editing.index === null ? `Nueva etapa ${String(saved.length + 1).padStart(2, '0')}` : `Editando etapa ${String(editing.index + 1).padStart(2, '0')}`}</div>
+      <div className="stage-choice-head">
+        <div className="stage-editor-title">{editing.index === null ? `Nueva etapa ${String(saved.length + 1).padStart(2, '0')}` : `Editando etapa ${String(editing.index + 1).padStart(2, '0')}`}</div>
+        <button type="button" className="icon-btn" onClick={cancel} aria-label="Eliminar nueva etapa" title="Eliminar / cerrar etapa"><Trash2 size={14}/></button>
+      </div>
       <label className="field"><span>Nombre de la etapa</span>
         <input autoFocus maxLength="1000" value={editing.description} onChange={e => setEditing(v => ({ ...v, description: e.target.value }))} placeholder="Ej. Desenergizar el tablero"/>
       </label>
       <ChoiceList title="Riesgos de esta etapa" options={riskOptions} values={editing.risks} onChange={risks => setEditing(v => ({ ...v, risks }))}/>
       <ChoiceList title="Medidas de control de esta etapa" options={controlOptions} values={editing.controls} onChange={controls => setEditing(v => ({ ...v, controls }))}/>
       <div className="stage-editor-actions">
-        {(saved.length > 0 || editing.index !== null) && <button type="button" className="button small secondary" onClick={() => setEditing(null)}>Cancelar</button>}
+        <button type="button" className="button small secondary" onClick={cancel}>{editing.index === null ? 'Eliminar nueva etapa' : 'Cancelar'}</button>
         <button type="button" className="button small primary" disabled={!editing.description.trim()} onClick={save}><Check size={15}/> Guardar etapa</button>
       </div>
     </div>;
 
   return <div className="stages">
+    <div className="stage-header">
+      <div>
+        <strong>Etapas del trabajo</strong>
+        <span>Opcional: desglosa los pasos de la tarea con sus riesgos y medidas de control.</span>
+      </div>
+      {editing === null && (
+        <button type="button" className="button small secondary" onClick={() => setEditing({ index: null, ...emptyStage() })}>
+          <Plus size={15}/> {saved.length ? 'Agregar otra etapa' : 'Agregar etapa'}
+        </button>
+      )}
+    </div>
     {saved.map((stage, i) => editing?.index === i ? <div key={i}>{editor}</div> : <div className="stage-card" key={i}>
       <span className="stage-num">{String(i + 1).padStart(2, '0')}</span>
       <div className="stage-card-body">
@@ -64,6 +79,6 @@ export default function StagesEditor({ stages = [], setStages, riskOptions, cont
       </div>
     </div>)}
 
-    {editing?.index === null ? editor : <button type="button" className="button small secondary stage-add" onClick={() => { commit(editing); setEditing({ index: null, ...emptyStage() }); }}><Plus size={15}/> {saved.length ? 'Agregar otra etapa' : 'Agregar etapa'}</button>}
+    {editing?.index === null && editor}
   </div>;
 }

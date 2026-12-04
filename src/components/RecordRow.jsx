@@ -4,6 +4,15 @@ import { Link } from 'react-router-dom';
 import { apiDownload } from '../services/api.js';
 
 const formatDate = value => (value ? new Date(`${value}T12:00:00`).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+const cleanCode = record => {
+  const raw = String(record?.code || '').trim();
+  const stripped = raw.replace(/-[A-Z0-9]{15,32}$/, '');
+  if (stripped !== raw) {
+    const seq = /(\d+)$/.exec(String(record?.numeroSeq || record?.numero || ''))?.[1];
+    return seq ? `${stripped}-${String(Number(seq)).padStart(3, '0')}` : stripped;
+  }
+  return raw || record?.numero || '';
+};
 
 export default function RecordRow({ record }) {
   const [downloading, setDownloading] = useState(false);
@@ -16,7 +25,7 @@ export default function RecordRow({ record }) {
     setDownloading(true);
     try {
       await apiDownload(`/records/${record.id}/export`, {
-        defaultFilename: `ASAA-${record.code || record.id}.pdf`,
+        defaultFilename: `ASAA-${record.numero || cleanCode(record) || record.id}.pdf`,
       });
     } catch (err) {
       if (!navigator.onLine) {
@@ -36,7 +45,7 @@ export default function RecordRow({ record }) {
       </div>
       <div className="record-main">
         <strong>{record.activity}</strong>
-        <span>{record.numero ? `${record.numero} · ` : ''}{record.code || record.id} <i>·</i> {record.section || 'Sin sección'} <i>·</i> {formatDate(record.date)}</span>
+        <span>{record.numero ? `Ficha ${record.numero}` : cleanCode(record)} <i>·</i> {record.section || 'Sin sección'} <i>·</i> {formatDate(record.date)}</span>
       </div>
       {record.offlinePending ? (
         <span className="badge offline" title="Modificado sin conexión en taller">

@@ -1,4 +1,5 @@
 import { normalizeRut } from './rut.js';
+import { formatCleanCode } from './recordNumbers.js';
 
 const fold = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const inRange = (value, from, to) => (!from || value >= from) && (!to || value <= to);
@@ -18,7 +19,8 @@ export function compliance(r) {
 
 export function row(r) {
   const c = compliance(r);
-  return { id: r.id, numero: r.numero || '', code: r.code || r.id, date: r.date || '', activity: r.activity || '', type: r.type || '', sede: r.sede || '', sedeCode: r.sedeCode || '', area: r.specialty || '', areaCode: r.areaCode || '', docente: r.docente || r.ownerName || '', ownerUid: r.ownerUid || '', subjectCode: r.subjectCode || '', section: r.section || '', status: r.status, cumple: c.cumple, faltas: c.faltas };
+  const cleanCode = formatCleanCode(r.code, r.numeroSeq || r.numero) || r.numero || r.id;
+  return { id: r.id, numero: r.numero || '', code: cleanCode, date: r.date || '', activity: r.activity || '', type: r.type || '', sede: r.sede || '', sedeCode: r.sedeCode || '', area: r.specialty || '', areaCode: r.areaCode || '', career: r.career || '', docente: r.docente || r.ownerName || '', ownerUid: r.ownerUid || '', subjectCode: r.subjectCode || '', section: r.section || '', status: r.status, cumple: c.cumple, faltas: c.faltas };
 }
 
 export function filterRecords(records, q) {

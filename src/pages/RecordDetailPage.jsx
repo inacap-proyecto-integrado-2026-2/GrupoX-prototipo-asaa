@@ -11,6 +11,7 @@ import {
   Info,
   LockKeyhole,
   Pencil,
+  Printer,
   QrCode,
   ShieldCheck,
   Users,
@@ -22,6 +23,17 @@ import { ErrorState, LoadingScreen, PageTitle } from '../components/Feedback.jsx
 import { api, apiDownload } from '../services/api.js';
 import { can } from '../lib/permissions.js';
 import { getOfflineRecords } from '../lib/offlineStore.js';
+import './accident.css';
+
+const cleanDisplayCode = record => {
+  const raw = String(record?.code || '').trim();
+  const stripped = raw.replace(/-[A-Z0-9]{15,32}$/, '');
+  if (stripped !== raw) {
+    const seq = /(\d+)$/.exec(String(record?.numeroSeq || record?.numero || ''))?.[1];
+    return seq ? `${stripped}-${String(Number(seq)).padStart(3, '0')}` : stripped;
+  }
+  return raw || record?.numero || '';
+};
 
 const formatDate = value =>
   value
@@ -44,6 +56,7 @@ export default function RecordDetailPage() {
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [printingAccidentId, setPrintingAccidentId] = useState('');
   const [message, setMessage] = useState('');
   const [confirmClose, setConfirmClose] = useState(false);
 
@@ -117,6 +130,24 @@ export default function RecordDetailPage() {
     try { setOpenAccident((await api(`/records/${recordId}/accidents?id=${encodeURIComponent(id)}`)).accident); } catch (e) { setError(e.message); }
   }
 
+  async function printAccidentReport(accident) {
+    setError('');
+    setMessage('');
+    setPrintingAccidentId(accident.id);
+    try {
+      const codeRef = record?.numero || cleanDisplayCode(record) || recordId;
+      const { filename } = await apiDownload(
+        `/records/${recordId}/export?accidentId=${encodeURIComponent(accident.id)}`,
+        { defaultFilename: `Informe_Accidente_${codeRef}.pdf` }
+      );
+      setMessage(`Informe de accidente descargado en PDF independiente (${filename}).`);
+    } catch (e) {
+      setError(e.message || 'No se pudo generar el PDF del informe de accidente.');
+    } finally {
+      setPrintingAccidentId('');
+    }
+  }
+
   async function confirmTalk() {
     setBusy(true);
     setError('');
@@ -178,7 +209,7 @@ export default function RecordDetailPage() {
     setBusy(true);
     try {
       const { filename } = await apiDownload(`/records/${recordId}/export`, {
-        defaultFilename: `ASAA-${record?.code || recordId}.pdf`,
+        defaultFilename: `ASAA-${record?.numero || cleanDisplayCode(record) || recordId}.pdf`,
       });
       setMessage(`Ficha descargada exitosamente en formato PDF oficial (${filename}) y registrada en auditoría.`);
     } catch (e) {
@@ -217,7 +248,7 @@ export default function RecordDetailPage() {
     <>
       <div className="flow-top">
         <Link className="back-link" to="/registros">
-          <ArrowLeft size={17} /> Volver al historial
+          <ArrowLeft size={17} /> Volver a Fichas ASAA
         </Link>
         <span className={`badge ${record.status === 'closed' ? 'success' : 'warning'}`}>
           <i />
@@ -234,7 +265,7 @@ export default function RecordDetailPage() {
       {error && <div className="form-error inline-error">{error}</div>}
       {message && <div className="form-success">{message}</div>}
       <PageTitle
-        eyebrow={record.numero ? `Ficha ${record.numero}` : record.code || record.id}
+        eyebrow={record.numero ? `Ficha ${record.numero} · ${cleanDisplayCode(record)}` : cleanDisplayCode(record)}
         title={record.activity}
         subtitle={`${record.section || 'Sin sección'} · ${record.place || 'Sin lugar'} · ${formatDate(record.date)}`}
       />
@@ -291,10 +322,12 @@ export default function RecordDetailPage() {
               )}
             </div>
             <div className="detail-fields">
-              <Line label="Especialidad" value={record.specialty} />
+              <Line label="N.º correlativo" value={record.numero || cleanDisplayCode(record)} />
+              <Line label="Área" value={record.specialty} />
+              <Line label="Carrera" value={record.career || record.careerCode} />
               <Line label="Fecha" value={formatDate(record.date)} />
               <Line label="Sede" value={record.sede} />
-              <Line label="Lugar" value={record.place} />
+              <Line label="Sala / taller / terreno" value={record.place} />
               <Line label="Nivel técnico" value={record.level} />
               <Line
                 label="Nómina (asignatura · sección · período)"
@@ -466,9 +499,20 @@ export default function RecordDetailPage() {
                   <div className="accident-item" key={a.id}>
                     <b>{String(a.fechaHora).replace('T', ' ')} · {a.momento}</b>
                     <span>{(a.involucrados || []).map(p => p.nombre).join(', ')}</span>
-                    <button className="button small secondary" onClick={() => toggleAccident(a.id)}>
-                      {openAccident?.id === a.id ? 'Ocultar' : 'Ver informe'}
-                    </button>
+                    <div className="accident-item-actions">
+                      <button className="button small secondary" onClick={() => toggleAccident(a.id)}>
+                        {openAccident?.id === a.id ? 'Ocultar' : 'Ver informe'}
+                      </button>
+                      <button
+                        type="button"
+                        className="button small primary"
+                        disabled={printingAccidentId === a.id}
+                        onClick={() => printAccidentReport(a)}
+                        title="Descargar / imprimir informe de accidente independiente en PDF"
+                      >
+                        <Printer size={13} /> {printingAccidentId === a.id ? 'Generando…' : 'Imprimir informe'}
+                      </button>
+                    </div>
                     {openAccident?.id === a.id && (
                       <div className="accident-item">
                         {(openAccident.involucrados || []).map(p => <span key={p.rut}>{p.nombre} · {p.rut} · {p.tipo}</span>)}

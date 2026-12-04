@@ -14,6 +14,15 @@ const TABS = [
   { key: 'accidentes', label: 'Accidentes' },
 ];
 const fmt = v => String(v || '').replace('T', ' ');
+const cleanCodeText = (code, num) => {
+  const raw = String(code || '').trim();
+  const stripped = raw.replace(/-[A-Z0-9]{15,32}$/, '');
+  if (stripped !== raw) {
+    const seq = /(\d+)$/.exec(String(num || ''))?.[1];
+    return seq ? `${stripped}-${String(Number(seq)).padStart(3, '0')}` : stripped;
+  }
+  return raw || num || '—';
+};
 const FILTERED = ['listado', 'cumplimiento', 'uso'];
 const EMPTY_FILTERS = { desde: '', hasta: '', sedeCode: '', areaCode: '', docente: '', asignatura: '', cumplimiento: '', q: '', persona: '', por: 'docente', momento: '' };
 
@@ -91,7 +100,7 @@ export default function ReportsPage() {
       { label: 'Método', get: r => r.metodo }, { label: 'Hora', get: r => r.hora },
     ],
     accidentes: [
-      { label: 'Fecha y hora', get: r => fmt(r.fechaHora) }, { label: 'Momento', get: r => r.momento }, { label: 'Ficha', get: r => r.recordCode },
+      { label: 'Fecha y hora', get: r => fmt(r.fechaHora) }, { label: 'Momento', get: r => r.momento }, { label: 'Ficha', get: r => r.recordNumero || cleanCodeText(r.recordCode, r.recordNumero) },
       { label: 'Sede', get: r => r.sede }, { label: 'Área', get: r => r.area }, { label: 'Lugar', get: r => r.place },
       { label: 'Afectados', get: r => (r.involucrados || []).map(p => `${p.nombre} (${p.rut})`).join(', ') },
       { label: 'Descripción', get: r => r.descripcion }, { label: 'Medidas', get: r => r.medidas },

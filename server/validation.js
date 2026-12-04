@@ -1,8 +1,8 @@
 import { httpError } from './firebaseAdmin.js';
 import { normalizeRut } from './rut.js';
 
-const editableFields = ['type','activity','specialty','date','sede','docente','section','place','level','equipment','ppe','environment','controls','risks','stages','executionStaff','observations','far','farList','talkTopic','talkStart','talkDuration','talkDone','loto','paper','attendance','subjectCode','sectionCode','period','sedeCode','areaCode','careerCode','levelCode','jornadaCode','activityCode','templateCode'];
-const textFields = ['activity','specialty','date','sede','docente','section','place','level','observations','farList','talkTopic','talkStart','subjectCode','sectionCode','period','sedeCode','areaCode','careerCode','levelCode','jornadaCode','activityCode','templateCode'];
+const editableFields = ['type','activity','specialty','career','date','sede','docente','section','place','roomCode','level','equipment','ppe','environment','controls','risks','stages','executionStaff','observations','far','farList','talkTopic','talkStart','talkDuration','talkDone','loto','paper','attendance','subjectCode','sectionCode','period','sedeCode','areaCode','careerCode','levelCode','jornadaCode','activityCode','templateCode'];
+const textFields = ['activity','specialty','career','date','sede','docente','section','place','roomCode','level','observations','farList','talkTopic','talkStart','subjectCode','sectionCode','period','sedeCode','areaCode','careerCode','levelCode','jornadaCode','activityCode','templateCode'];
 const arrays = ['equipment','ppe','environment','controls','risks','stages','executionStaff','attendance'];
 export function sanitizeRecord(input = {}, { partial = false } = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw httpError(400, 'Los datos enviados no tienen un formato válido.');

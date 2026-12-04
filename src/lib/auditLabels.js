@@ -16,6 +16,7 @@ const FIXED = {
   'correction.request': 'Solicitó una corrección',
   'correction.approved': 'Aprobó una corrección',
   'correction.rejected': 'Rechazó una corrección',
+  'attendance.close': 'Cerró la asistencia (pendientes quedaron ausentes)',
   'attendance.scan': 'Registró asistencia (escáner QR o RUT)',
   'roster.read': 'Consultó una nómina de estudiantes',
   'accident.create': 'Registró un informe de accidente',

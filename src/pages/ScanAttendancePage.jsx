@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CameraOff, ScanLine } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorState, LoadingScreen, PageTitle } from '../components/Feedback.jsx';
 import { api } from '../services/api.js';
 import { extractRun } from '../lib/rut.js';
@@ -10,6 +10,9 @@ const REPEAT_MS = 4000; // el mismo QR no se vuelve a enviar mientras sigue fren
 // Toma de asistencia: el docente escanea con la cámara el QR de la cédula o credencial digital del estudiante.
 export default function ScanAttendancePage() {
   const { recordId } = useParams();
+  const navigate = useNavigate();
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [record, setRecord] = useState(null);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(null); // { tone: 'ok' | 'warn' | 'error', text }
@@ -95,6 +98,13 @@ export default function ScanAttendancePage() {
   const people = record.attendance || [];
   const count = state => people.filter(p => p.state === state).length;
   const editable = ['open', 'correction_open'].includes(record.status);
+  async function endAttendance() {
+    setEnding(true);
+    try {
+      await api(`/records/${recordId}/attendance`, { method: 'POST', body: { close: true } });
+      navigate(`/registros/${recordId}`, { replace: true });
+    } catch (e) { setFeedback({ tone: 'error', text: e.message }); setConfirmEnd(false); } finally { setEnding(false); }
+  }
 
   return <>
     <div className="flow-top"><Link className="back-link" to={`/registros/${recordId}`}><ArrowLeft size={17} /> Volver a la ficha</Link></div>
@@ -118,6 +128,15 @@ export default function ScanAttendancePage() {
             <button type="button" className="button secondary" onClick={() => setPending(null)}>Cancelar</button>
           </form>
         )}
+        {editable && (confirmEnd ? (
+          <div className="scan-pending">
+            <strong>¿Cerrar la asistencia? Los {count('Pendiente')} pendientes quedarán ausentes.</strong>
+            <button className="button primary" disabled={ending} onClick={endAttendance}>{ending ? 'Cerrando…' : 'Sí, cerrar asistencia'}</button>
+            <button className="button secondary" disabled={ending} onClick={() => setConfirmEnd(false)}>Seguir escaneando</button>
+          </div>
+        ) : (
+          <button className="button primary" onClick={() => setConfirmEnd(true)}>Cerrar asistencia</button>
+        ))}
         <form className="scan-manual" onSubmit={e => { e.preventDefault(); if (manualRut.trim()) { submit({ rut: manualRut.trim() }); setManualRut(''); } }}>
           <input aria-label="RUT" value={manualRut} onChange={e => setManualRut(e.target.value)} placeholder="¿No escanea? Escribe el RUT: 12.345.678-5" disabled={!editable} />
           <button className="button secondary" disabled={!editable || !manualRut.trim()}>Marcar</button>

@@ -21,6 +21,25 @@ export default async function handler(req, res) {
     const { db, FieldValue } = user;
     const body = req.body || {};
 
+    // Cerrar asistencia: quien quedó pendiente pasa a Ausente de una vez y el paso queda marcado como hecho.
+    if (body.close === true) {
+      const closed = await db.runTransaction(async tx => {
+        const current = (await tx.get(ref)).data();
+        if (!['open', 'correction_open'].includes(current.status)) throw httpError(409, 'La ficha no está habilitada para registrar asistencia.');
+        const time = new Date().toISOString();
+        let absent = 0;
+        const attendance = (current.attendance || []).map(person => {
+          if (person.state && person.state !== 'Pendiente') return person;
+          absent += 1;
+          return { ...person, state: 'Ausente', method: 'Cierre de asistencia', time };
+        });
+        tx.update(ref, { attendance, attendanceClosedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+        return { attendance, absent };
+      });
+      await audit(db, FieldValue, { actor: user, action: 'attendance.close', recordId: ref.id, context: { absent: closed.absent } });
+      return res.status(200).json({ status: 'closed', ...closed });
+    }
+
     // Identidad: el RUT leído del QR o, si el QR trae otro código, el código de credencial digital importado.
     let rut = null;
     let knownName = '';

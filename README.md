@@ -137,7 +137,7 @@ flowchart LR
 
 | Perfil | Código | Alcance predeterminado en el sistema |
 | :--- | :--- | :--- |
-| **Administrador** | `admin` | Acceso irrestricto a los 12 módulos (protegido contra autobloqueo). |
+| **Administrador** | `admin` | Acceso irrestricto a los 12 módulos (protegido contra autobloqueo) y facultad para actuar operativamente sobre cualquier ficha (editar, tomar asistencia, terminar charla, cerrar, solicitar correcciones y registrar accidentes; `canActOnRecord` en `server/auth.js`). |
 | **Docente** | `docente` | Crea, edita y cierra sus fichas abiertas; toma asistencia QR/manual; solicita correcciones; registra accidentes. |
 | **Jefatura** | `jefatura` | Consulta fichas globales, decide solicitudes de corrección, gestiona fichas propias, registra accidentes, consulta reportes y auditoría. |
 | **Coordinación** | `coordinacion` | Permisos equivalentes a Jefatura para supervisión académico-operativa. |

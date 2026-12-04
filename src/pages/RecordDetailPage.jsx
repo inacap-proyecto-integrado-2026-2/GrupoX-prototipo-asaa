@@ -196,13 +196,15 @@ export default function RecordDetailPage() {
   const talkDone = Boolean(record.talkDone);
   const people = record.attendance || [];
   const attendanceDone = Boolean(record.attendanceClosedAt) || (people.length > 0 && people.every(a => a.state && a.state !== 'Pendiente'));
-  const isOwner = record.status === 'open' && record.ownerUid === profile?.uid;
+  // El docente responsable y los administradores pueden actuar sobre la ficha.
+  const canAct = record.ownerUid === profile?.uid || profile?.role === 'admin';
+  const isOwner = record.status === 'open' && canAct;
   const isClosed = record.status !== 'open' && record.status !== 'correction_open';
   const practice = record.type === 'Práctica';
   // Pasos en orden: asistencia → charla → cierre. Solo se ve el paso en curso (amarillo); los hechos quedan en verde.
   const showTalk = practice && (attendanceDone || isClosed || !isOwner);
   const showClose = !practice || talkDone || isClosed || !isOwner;
-  const editable = record.ownerUid === profile?.uid && ['open', 'correction_open'].includes(record.status);
+  const editable = canAct && ['open', 'correction_open'].includes(record.status);
   const label =
     {
       open: 'En curso',
@@ -413,7 +415,7 @@ export default function RecordDetailPage() {
                 ? 'La edición ordinaria está bloqueada. Si hay un error, solicita una corrección.'
                 : 'El estado y las acciones se validan en el servidor.'}
             </p>
-            {record.status === 'closed' && record.ownerUid === profile?.uid && (
+            {record.status === 'closed' && canAct && (
               <div className="correction-box">
                 <label>
                   Motivo de la corrección
@@ -447,13 +449,13 @@ export default function RecordDetailPage() {
               </Link>
             </div>
           )}
-          {(accidents.length > 0 || (can(profile, 'accidentes', 'ingresar') && record.ownerUid === profile?.uid)) && (
+          {(accidents.length > 0 || (can(profile, 'accidentes', 'ingresar') && canAct)) && (
             <div className="aside-card">
               <div className="aside-icon">
                 <AlertTriangle size={18} />
               </div>
               <strong>Informes de accidente</strong>
-              {can(profile, 'accidentes', 'ingresar') && record.ownerUid === profile?.uid && (
+              {can(profile, 'accidentes', 'ingresar') && canAct && (
                 <Link className="button secondary full" to={`/registros/${record.id}/accidente`}>
                   <AlertTriangle size={15} /> Registrar accidente
                 </Link>

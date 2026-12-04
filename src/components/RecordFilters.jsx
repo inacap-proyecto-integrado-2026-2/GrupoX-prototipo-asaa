@@ -16,7 +16,6 @@ export const useLockedFilters = () => {
 };
 export const useRecordFilters = () => {
   const locked = useLockedFilters();
-  const { profile } = useAuth();
   return useState({ ...EMPTY_FILTERS, ...locked });
 };
 
@@ -25,11 +24,12 @@ export const applyRecordFilters = (records, f) => records.filter(r =>
   (!f.area || areaKey(r) === f.area) && (!f.sede || sedeKey(r) === f.sede) && (!f.docente || docenteKey(r) === f.docente)
   && (!f.asignatura || r.subjectCode === f.asignatura) && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to));
 
-const options = (records, key, label) => [...new Map(records.filter(r => key(r)).map(r => [key(r), label(r)])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+const options = (records, key, label) => [...new Map(records.filter(r => key(r)).map(r => [String(key(r)), String(label(r))])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
 
 // Filtros: área, sede, docente, asignatura y rango de fechas. Las opciones salen de las propias fichas.
 export default function RecordFilters({ records, value, onChange }) {
   const locked = useLockedFilters();
+  const { profile } = useAuth();
   const opts = useMemo(() => ({
     area: options(records, areaKey, r => r.specialty || areaKey(r)),
     sede: options(records, sedeKey, r => r.sede || sedeKey(r)),

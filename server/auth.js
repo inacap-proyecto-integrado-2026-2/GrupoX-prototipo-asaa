@@ -36,6 +36,8 @@ export const can = (user, app, action) => hasPermission(user.permisos, app, acti
 export function requirePermission(user, app, action) { if (!can(user, app, action)) throw httpError(403, 'No tienes permiso para realizar esta acción.'); }
 export function canReadAllRecords(user) { return can(user, 'fichas_todas', 'consultar'); }
 export function canManageRecords(user) { return can(user, 'correcciones', 'modificar'); }
+// Actuar sobre una ficha (editar, asistencia, cerrar, pedir corrección): su docente responsable o un administrador.
+export const canActOnRecord = (user, record) => record.ownerUid === user.uid || user.role === 'admin';
 export function canReadRecord(user, record) { return canReadAllRecords(user) || (can(user, 'fichas', 'consultar') && record.ownerUid === user.uid); }
 // Perfiles que se pueden asignar: los de sistema y los personalizados vigentes. "Estudiante" no existe como perfil.
 export async function activeProfileCodes(db) {

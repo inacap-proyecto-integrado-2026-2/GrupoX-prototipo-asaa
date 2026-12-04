@@ -1,4 +1,4 @@
-import { assertRecordAccess, can, requireUser } from '../../server/auth.js';
+import { assertRecordAccess, can, canActOnRecord, requireUser } from '../../server/auth.js';
 import { audit } from '../../server/audit.js';
 import { httpError, methodNotAllowed, publicError, setNoStore } from '../../server/firebaseAdmin.js';
 import { sanitizeRecord } from '../../server/validation.js';
@@ -14,7 +14,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ record: { id: ref.id, ...record } });
     }
     if (req.method === 'PATCH') {
-      if (!can(user, 'fichas', 'modificar') || record.ownerUid !== user.uid) throw httpError(403, 'Solo el docente responsable puede editar esta ficha.');
+      if (!can(user, 'fichas', 'modificar') || !canActOnRecord(user, record)) throw httpError(403, 'Solo el docente responsable o un administrador puede editar esta ficha.');
       if (!['open','correction_open'].includes(record.status)) throw httpError(409, 'La ficha no está habilitada para edición.');
       const correctionId = req.body?.correctionId;
       if (record.status === 'correction_open') {

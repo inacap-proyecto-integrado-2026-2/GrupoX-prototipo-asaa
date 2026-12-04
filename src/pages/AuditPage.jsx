@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { History } from 'lucide-react';
 import { ErrorState, LoadingScreen, PageTitle, EmptyState } from '../components/Feedback.jsx';
+import { Field } from '../components/RecordFields.jsx';
 import { api } from '../services/api.js';
 import { actionLabel, contextText } from '../lib/auditLabels.js';
 
@@ -32,15 +33,21 @@ export default function AuditPage() {
   return (
     <>
       <PageTitle eyebrow="TRAZABILIDAD" title="Auditoría" subtitle="Qué hizo cada persona, cuándo y sobre qué ficha." />
-      <form className="attendance-filters" onSubmit={submit}>
-        <label>Usuario<input value={filters.usuario} onChange={set('usuario')} placeholder="Correo o perfil" /></label>
-        <label>Desde<input type="date" value={filters.desde} onChange={set('desde')} /></label>
-        <label>Hasta<input type="date" value={filters.hasta} onChange={set('hasta')} /></label>
-        <label>Acción<select value={filters.accion} onChange={set('accion')}><option value="">Todas</option>{actions.map(a => <option key={a} value={a}>{actionLabel(a)}</option>)}</select></label>
-        <label>Área<select value={filters.areaCode} onChange={set('areaCode')}><option value="">Todas</option>{areas.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</select></label>
-        <label>Ficha<input value={filters.ficha} onChange={set('ficha')} placeholder="2026-014 o nombre" /></label>
-        <button className="button primary">Filtrar</button>
-        <button type="button" className="button secondary" onClick={clear}>Limpiar</button>
+      <form className="filters-card" onSubmit={submit}>
+        <div className="filters-grid cols-3">
+          <Field label="Usuario"><input value={filters.usuario} onChange={set('usuario')} placeholder="Correo o perfil" /></Field>
+          <Field label="Acción"><select value={filters.accion} onChange={set('accion')}><option value="">Todas las acciones</option>{actions.map(a => <option key={a} value={a}>{actionLabel(a)}</option>)}</select></Field>
+          <Field label="Área"><select value={filters.areaCode} onChange={set('areaCode')}><option value="">Todas las áreas</option>{areas.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</select></Field>
+          <Field label="Ficha"><input value={filters.ficha} onChange={set('ficha')} placeholder="2026-014 o nombre" /></Field>
+          <Field label="Desde"><input type="date" value={filters.desde} max={filters.hasta || undefined} onChange={set('desde')} /></Field>
+          <Field label="Hasta"><input type="date" value={filters.hasta} min={filters.desde || undefined} onChange={set('hasta')} /></Field>
+        </div>
+        <div className="filters-actions">
+          <div className="filters-actions-group">
+            <button className="button primary" disabled={loading}>Filtrar</button>
+            <button type="button" className="button secondary" disabled={loading} onClick={clear}>Limpiar</button>
+          </div>
+        </div>
       </form>
       <div className="callout info-callout"><History size={17} /><span>Se revisan los últimos 500 eventos y se muestran hasta 200. Los registros se escriben desde el servidor y no se pueden editar.</span></div>
       {loading ? <LoadingScreen /> : (

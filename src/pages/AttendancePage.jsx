@@ -20,11 +20,13 @@ export default function AttendancePage() {
   if (loading) return <LoadingScreen/>; if (error) return <ErrorState error={error} onRetry={load}/>;
   return <><PageTitle eyebrow="PARTICIPACIÓN" title="Asistencia y charla" subtitle="Consulta la participación vinculada a cada actividad práctica."/>
     <div className="callout info-callout"><Info size={18}/><span>La asistencia se toma desde cada ficha práctica abierta escaneando con la cámara el QR de la cédula o de la credencial digital INACAP; queda vinculada por RUT. Atrasos y ausencias los ajusta el docente.</span></div>
-    <div className="attendance-filters">
-      <Field label="Área"><select value={area} onChange={e => setArea(e.target.value)}><option value="">Todas las áreas</option>{areas.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field>
-      <Field label="Desde"><input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)}/></Field>
-      <Field label="Hasta"><input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)}/></Field>
-      {(area || from || to) && <button type="button" className="button secondary" onClick={() => { setArea(''); setFrom(''); setTo(''); }}>Limpiar filtros</button>}
+    <div className="filters-card">
+      <div className="filters-grid attendance-filters-grid">
+        <Field label="Área"><select value={area} onChange={e => setArea(e.target.value)}><option value="">Todas las áreas</option>{areas.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field>
+        <Field label="Desde"><input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)}/></Field>
+        <Field label="Hasta"><input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)}/></Field>
+        <button type="button" className="button secondary filter-inline-btn" disabled={!area && !from && !to} onClick={() => { setArea(''); setFrom(''); setTo(''); }}>Limpiar filtros</button>
+      </div>
     </div>
     <div className="attendance-cards">{shown.map(record => { const people = record.attendance || []; const present = people.filter(p => p.state === 'Presente').length; const late = people.filter(p => p.state === 'Atraso').length; return <Link className="attendance-card" key={record.id} to={`/registros/${record.id}`}><div className="attendance-top"><div className="record-type-icon"><Users size={18}/></div><span className={`badge ${record.status === 'closed' ? 'success' : 'warning'}`}><i/>{record.status === 'closed' ? 'Cerrada' : 'En curso'}</span></div><strong>{record.activity}</strong><span className="attendance-sub">{record.section || 'Sin sección'} · {record.date}{record.specialty ? ` · ${record.specialty}` : ''}</span><div className="attendance-progress"><span style={{ width: `${people.length ? present / people.length * 100 : 0}%` }}/></div><div className="attendance-summary"><span><b>{present}</b> presentes</span><span><b>{late}</b> atrasos</span><span><b>{people.filter(p => p.state === 'Pendiente').length}</b> pendientes</span></div><div className="attendance-sub"><Clock3 size={13}/> Tema charla: {record.talkTopic || '—'}</div></Link>; })}{!shown.length && <EmptyState title="Sin asistencias registradas" text={records.length ? 'Ninguna ficha coincide con los filtros.' : 'Las actividades prácticas aparecerán aquí.'}/>}</div></>;
 }

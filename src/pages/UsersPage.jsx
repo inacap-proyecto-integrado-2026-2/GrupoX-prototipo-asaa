@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Mail, Pencil, Plus, Upload, UserRound, UserX } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyRound, Mail, Pencil, Plus, Search, Upload, UserRound, UserX } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { can } from '../lib/permissions.js';
@@ -17,6 +17,7 @@ export default function UsersPage() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(null); // { uid|null, ...campos }
+  const [query, setQuery] = useState('');
   const canCreate = can(profile, 'sistema_usuarios', 'ingresar');
   const canEdit = can(profile, 'sistema_usuarios', 'modificar');
   const canImport = can(profile, 'importacion');
@@ -28,6 +29,13 @@ export default function UsersPage() {
   useEffect(() => { load(); }, [load]);
 
   const profileName = code => data.profiles.find(p => p.code === code)?.name || code;
+  const norm = value => String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const trimmedQuery = query.trim();
+  const filteredUsers = useMemo(() => {
+    const q = norm(trimmedQuery);
+    if (!q) return data.users;
+    return data.users.filter(u => norm(u.name).includes(q) || norm(u.email).includes(q));
+  }, [data.users, trimmedQuery]);
   const set = (key, value) => setForm(f => ({ ...f, [key]: value }));
   const toggleCareer = code => set('especialidades', form.especialidades.includes(code) ? form.especialidades.filter(c => c !== code) : [...form.especialidades, code]);
 
@@ -97,9 +105,29 @@ export default function UsersPage() {
         </div>
       </form>
     )}
+    <div className="filter-bar">
+      <div className="search-box">
+        <Search size={17} />
+        <input
+          type="search"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Buscar por nombre o correo electrónico…"
+          aria-label="Buscar usuario por nombre o correo electrónico"
+        />
+      </div>
+      {trimmedQuery && (
+        <button type="button" className="button secondary filter-button" onClick={() => setQuery('')}>
+          Limpiar
+        </button>
+      )}
+    </div>
     <section className="table-card user-table">
-      <div className="user-table-head"><strong>Cuentas</strong><span>{data.users.length} usuarios</span></div>
-      {data.users.map(user => (
+      <div className="user-table-head">
+        <strong>Cuentas</strong>
+        <span>{trimmedQuery ? `${filteredUsers.length} de ${data.users.length} usuarios` : `${data.users.length} usuarios`}</span>
+      </div>
+      {filteredUsers.map(user => (
         <div className="user-row" key={user.uid}>
           <div className="avatar user-avatar"><UserRound size={16} /></div>
           <div className="user-row-main">
@@ -108,14 +136,21 @@ export default function UsersPage() {
             <span>{profileName(user.role)}{user.especialidades?.length ? ` · ${user.especialidades.join(', ')}` : ''}{user.vigenteHasta ? ` · vigente hasta ${user.vigenteHasta}` : ''}</span>
           </div>
           <span className={`user-status ${user.active ? 'active' : 'inactive'}`}>{user.active ? 'Activo' : 'Desactivado'}</span>
-          {canEdit && <>
-            <button disabled={busy} className="icon-btn" title="Editar" onClick={() => { setNotice(''); setForm({ uid: user.uid, name: user.name || '', email: user.email, rut: user.rut || '', role: user.role, especialidades: user.especialidades || [], vigenteHasta: user.vigenteHasta || '' }); }}><Pencil size={16} /></button>
-            <button disabled={busy} className="icon-btn" title="Restablecer contraseña (envía correo)" onClick={() => sendReset(user)}><KeyRound size={16} /></button>
-            <button disabled={busy} className="icon-btn" title={user.active ? 'Desactivar cuenta' : 'Reactivar / desbloquear cuenta'} onClick={() => toggle(user)}>{user.active ? <UserX size={16} /> : <UserRound size={16} />}</button>
-          </>}
+          {canEdit && (
+            <div className="user-row-actions">
+              <button disabled={busy} className="icon-btn" title="Editar" onClick={() => { setNotice(''); setForm({ uid: user.uid, name: user.name || '', email: user.email, rut: user.rut || '', role: user.role, especialidades: user.especialidades || [], vigenteHasta: user.vigenteHasta || '' }); }}><Pencil size={16} /></button>
+              <button disabled={busy} className="icon-btn" title="Restablecer contraseña (envía correo)" onClick={() => sendReset(user)}><KeyRound size={16} /></button>
+              <button disabled={busy} className="icon-btn" title={user.active ? 'Desactivar cuenta' : 'Reactivar / desbloquear cuenta'} onClick={() => toggle(user)}>{user.active ? <UserX size={16} /> : <UserRound size={16} />}</button>
+            </div>
+          )}
         </div>
       ))}
-      {!data.users.length && <EmptyState title="Sin cuentas registradas" text="Crea una cuenta para empezar." />}
+      {!filteredUsers.length && (
+        <EmptyState
+          title={data.users.length ? 'Sin coincidencias' : 'Sin cuentas registradas'}
+          text={data.users.length ? 'Ningún usuario coincide con ese nombre o correo.' : 'Crea una cuenta para empezar.'}
+        />
+      )}
     </section>
   </>;
 }

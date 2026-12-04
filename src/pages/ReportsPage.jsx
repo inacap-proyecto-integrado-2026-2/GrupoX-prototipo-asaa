@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { ErrorState, PageTitle, EmptyState } from '../components/Feedback.jsx';
+import { Field } from '../components/RecordFields.jsx';
 import { api } from '../services/api.js';
 import { can } from '../lib/permissions.js';
 
@@ -14,6 +15,7 @@ const TABS = [
 ];
 const fmt = v => String(v || '').replace('T', ' ');
 const FILTERED = ['listado', 'cumplimiento', 'uso'];
+const EMPTY_FILTERS = { desde: '', hasta: '', sedeCode: '', areaCode: '', docente: '', asignatura: '', cumplimiento: '', q: '', persona: '', por: 'docente', momento: '' };
 
 function csv(rows, headers) {
   const esc = v => `"${String(v ?? '').replaceAll('"', '""')}"`;
@@ -39,7 +41,7 @@ function Table({ rows, cols }) {
 export default function ReportsPage() {
   const { profile } = useAuth();
   const [tab, setTab] = useState('listado');
-  const [f, setF] = useState({ desde: '', hasta: '', sedeCode: '', areaCode: '', docente: '', asignatura: '', cumplimiento: '', q: '', persona: '', por: 'docente', momento: '' });
+  const [f, setF] = useState(EMPTY_FILTERS);
   const [data, setData] = useState(null);
   const [opts, setOpts] = useState({ sedes: [], areas: [], docentes: [], asignaturas: [] });
   const [error, setError] = useState('');
@@ -47,14 +49,20 @@ export default function ReportsPage() {
   const [note, setNote] = useState('');
   const set = k => e => setF(x => ({ ...x, [k]: e.target.value }));
 
-  async function run(e, which = tab) {
+  async function run(e, which = tab, customFilters = f) {
     e?.preventDefault();
     setBusy(true); setError('');
     try {
-      const qs = new URLSearchParams({ report: which, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) });
+      const qs = new URLSearchParams({ report: which, ...Object.fromEntries(Object.entries(customFilters).filter(([, v]) => v)) });
       const r = await api(`/records?${qs}`);
       setData(r); setOpts(o => ({ ...o, ...r.options }));
     } catch (err) { setError(err.message); setData(null); } finally { setBusy(false); }
+  }
+  function clearFilters() {
+    setF(EMPTY_FILTERS);
+    setError('');
+    if (tab !== 'historial') run(null, tab, EMPTY_FILTERS);
+    else setData(null);
   }
   useEffect(() => { if (tab !== 'historial') run(null, tab); else setData(null); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -66,8 +74,8 @@ export default function ReportsPage() {
     } catch (err) { setError(err.message); }
   }
 
-  const sel = (k, label, list) => (
-    <label>{label}<select value={f[k]} onChange={set(k)}><option value="">Todos</option>{(list || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+  const sel = (k, label, list, allLabel = 'Todos') => (
+    <Field label={label}><select value={f[k]} onChange={set(k)}><option value="">{allLabel}</option>{(list || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></Field>
   );
   const fichaCols = [
     { label: 'Ficha', get: r => r.numero || r.code }, { label: 'Fecha', get: r => r.date }, { label: 'Actividad', get: r => r.activity },
@@ -99,29 +107,41 @@ export default function ReportsPage() {
     <>
       <PageTitle eyebrow="ANÁLISIS" title="Reportes" subtitle="Cumplimiento, uso de medidas de seguridad, historial por persona y accidentes." />
       <div className="report-tabs">
-        {TABS.map(t => <button key={t.key} className={`button small ${tab === t.key ? 'primary' : 'secondary'}`} onClick={() => setTab(t.key)}>{t.label}</button>)}
+        {TABS.map(t => <button key={t.key} type="button" className={`button small ${tab === t.key ? 'primary' : 'secondary'}`} onClick={() => setTab(t.key)}>{t.label}</button>)}
       </div>
-      <form className="attendance-filters" onSubmit={run}>
-        <label>Desde<input type="date" value={f.desde} onChange={set('desde')} /></label>
-        <label>Hasta<input type="date" value={f.hasta} onChange={set('hasta')} /></label>
-        {tab !== 'historial' && sel('sedeCode', 'Sede', opts.sedes)}
-        {tab !== 'historial' && sel('areaCode', 'Área', opts.areas)}
-        {FILTERED.includes(tab) && sel('docente', 'Docente', opts.docentes)}
-        {FILTERED.includes(tab) && sel('asignatura', 'Asignatura', opts.asignaturas)}
-        {FILTERED.includes(tab) && (
-          <label>Cumplimiento<select value={f.cumplimiento} onChange={set('cumplimiento')}><option value="">Todos</option><option value="cumple">Cumple</option><option value="no">Pendiente</option></select></label>
-        )}
-        {tab === 'listado' && <label>Buscar<input value={f.q} onChange={set('q')} placeholder="N.º, actividad o docente" /></label>}
-        {tab === 'cumplimiento' && (
-          <label>Agrupar por<select value={f.por} onChange={set('por')}><option value="docente">Docente</option><option value="area">Área</option><option value="sede">Sede</option></select></label>
-        )}
-        {tab === 'accidentes' && (
-          <label>Momento<select value={f.momento} onChange={set('momento')}><option value="">Todos</option><option>Antes</option><option>Durante</option><option>Después</option></select></label>
-        )}
-        {tab === 'historial' && <label>RUT o nombre<input required minLength="3" value={f.persona} onChange={set('persona')} placeholder="12345678-5 o Ana Pérez" /></label>}
-        <button className="button primary" disabled={busy}>{busy ? 'Consultando…' : 'Consultar'}</button>
-        {tab !== 'uso' && rows.length > 0 && <button type="button" className="button secondary" onClick={() => csv(rows, cols[tab])}><Download size={14} /> CSV</button>}
-        {can(profile, 'mantenedores', 'modificar') && <button type="button" className="button secondary" onClick={backfill}>Numerar fichas antiguas</button>}
+      <form className="filters-card" onSubmit={run}>
+        <div className="filters-grid">
+          <Field label="Desde"><input type="date" value={f.desde} max={f.hasta || undefined} onChange={set('desde')} /></Field>
+          <Field label="Hasta"><input type="date" value={f.hasta} min={f.desde || undefined} onChange={set('hasta')} /></Field>
+          {tab !== 'historial' && sel('sedeCode', 'Sede', opts.sedes, 'Todas las sedes')}
+          {tab !== 'historial' && sel('areaCode', 'Área', opts.areas, 'Todas las áreas')}
+          {FILTERED.includes(tab) && sel('docente', 'Docente', opts.docentes, 'Todos los docentes')}
+          {FILTERED.includes(tab) && sel('asignatura', 'Asignatura', opts.asignaturas, 'Todas las asignaturas')}
+          {FILTERED.includes(tab) && (
+            <Field label="Cumplimiento"><select value={f.cumplimiento} onChange={set('cumplimiento')}><option value="">Todos</option><option value="cumple">Cumple</option><option value="no">Pendiente</option></select></Field>
+          )}
+          {tab === 'listado' && <Field label="Buscar"><input value={f.q} onChange={set('q')} placeholder="N.º, actividad o docente" /></Field>}
+          {tab === 'cumplimiento' && (
+            <Field label="Agrupar por"><select value={f.por} onChange={set('por')}><option value="docente">Docente</option><option value="area">Área</option><option value="sede">Sede</option></select></Field>
+          )}
+          {tab === 'accidentes' && (
+            <Field label="Momento"><select value={f.momento} onChange={set('momento')}><option value="">Todos</option><option>Antes</option><option>Durante</option><option>Después</option></select></Field>
+          )}
+          {tab === 'historial' && (
+            <label className="field field-span-2">
+              <span>RUT o nombre <i>*</i></span>
+              <input required minLength="3" value={f.persona} onChange={set('persona')} placeholder="12345678-5 o Ana Pérez" />
+            </label>
+          )}
+        </div>
+        <div className="filters-actions">
+          <div className="filters-actions-group">
+            <button className="button primary" disabled={busy}>{busy ? 'Consultando…' : 'Consultar'}</button>
+            <button type="button" className="button secondary" disabled={busy} onClick={clearFilters}>Limpiar</button>
+            {tab !== 'uso' && rows.length > 0 && <button type="button" className="button secondary" onClick={() => csv(rows, cols[tab])}><Download size={14} /> Exportar CSV</button>}
+          </div>
+          {can(profile, 'mantenedores', 'modificar') && <button type="button" className="button secondary" onClick={backfill}>Numerar fichas antiguas</button>}
+        </div>
       </form>
       {note && <div className="form-success">{note}</div>}
       {data?.truncado && <div className="callout info-callout"><span>Se analizaron las últimas 500 fichas; acota las fechas para ver períodos anteriores.</span></div>}

@@ -6,13 +6,14 @@ const fold = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '
 const day = event => event.createdAt?.toDate ? event.createdAt.toDate().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }) : '';
 
 // Auditoría con filtros (usuario, fechas, acción, ficha o área). Cada evento trae el nombre de su ficha ("2026-014 – Soldadura")
-// en vez del identificador interno. Se revisan los últimos 500 eventos.
+// en vez del identificador interno. Se revisan los últimos 500 eventos. Con ?options=1 solo devuelve las opciones de los filtros (sin eventos y sin registrar consulta).
 export default async function handler(req, res) {
   setNoStore(res);
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
   try {
     const user = await requireUser(req); requirePermission(user, 'auditoria', 'consultar');
     const { usuario, desde, hasta, accion, ficha, areaCode } = req.query;
+    const optionsOnly = req.query.options === '1';
     const snapshot = await user.db.collection('auditEvents').orderBy('createdAt', 'desc').limit(500).get();
     let events = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     const ids = [...new Set(events.map(e => e.recordId).filter(Boolean))];
@@ -28,6 +29,7 @@ export default async function handler(req, res) {
       && (!ficha || fold(e.recordLabel).includes(fold(ficha))));
     const actions = [...new Set(snapshot.docs.map(d => d.data().action))].sort();
     const areas = [...new Map([...records.values()].filter(r => r.areaCode).map(r => [r.areaCode, { value: r.areaCode, label: r.specialty || r.areaCode }])).values()];
+    if (optionsOnly) return res.status(200).json({ events: [], actions, areas });
     await audit(user.db, user.FieldValue, { actor: user, action: 'audit.list', context: { resultCount: events.length } });
     return res.status(200).json({ events: events.slice(0, 200), actions, areas });
   } catch (error) { return publicError(res, error); }

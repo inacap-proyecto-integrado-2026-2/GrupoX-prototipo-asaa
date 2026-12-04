@@ -5,14 +5,16 @@ import { Field } from '../components/RecordFields.jsx';
 import { api } from '../services/api.js';
 import { actionLabel, contextText } from '../lib/auditLabels.js';
 
+const when = event => (event.createdAt?._seconds ? new Date(event.createdAt._seconds * 1000).toLocaleString('es-CL') : '—');
 const EMPTY = { usuario: '', desde: '', hasta: '', accion: '', ficha: '', areaCode: '' };
 
+// Al entrar solo se cargan las opciones de los filtros; los eventos se consultan al presionar "Filtrar".
 export default function AuditPage() {
-  const [events, setEvents] = useState([]);
+  const [events, setEvents] = useState(null);
   const [actions, setActions] = useState([]);
   const [areas, setAreas] = useState([]);
   const [filters, setFilters] = useState(EMPTY);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(async f => {
     setLoading(true); setError('');
@@ -20,16 +22,16 @@ export default function AuditPage() {
       const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
       const r = await api(`/audit${qs ? `?${qs}` : ''}`);
       setEvents(r.events);
-      setActions(a => (a.length ? a : r.actions));
-      setAreas(a => (a.length ? a : r.areas));
     } catch (e) { setError(e.message); } finally { setLoading(false); }
   }, []);
-  useEffect(() => { load(EMPTY); }, [load]);
+  useEffect(() => {
+    api('/audit?options=1').then(r => { setActions(r.actions); setAreas(r.areas); }).catch(e => setError(e.message));
+  }, []);
   const set = k => e => setFilters(f => ({ ...f, [k]: e.target.value }));
   const submit = e => { e.preventDefault(); load(filters); };
-  const clear = () => { setFilters(EMPTY); load(EMPTY); };
+  const clear = () => { setFilters(EMPTY); setEvents(null); };
 
-  if (error) return <ErrorState error={error} onRetry={() => load(filters)} />;
+  if (error) return <ErrorState error={error} onRetry={() => { setError(''); if (events) load(filters); }} />;
   return (
     <>
       <PageTitle eyebrow="TRAZABILIDAD" title="Auditoría" subtitle="Qué hizo cada persona, cuándo y sobre qué ficha." />
@@ -49,22 +51,27 @@ export default function AuditPage() {
           </div>
         </div>
       </form>
-      <div className="callout info-callout"><History size={17} /><span>Se revisan los últimos 500 eventos y se muestran hasta 200. Los registros se escriben desde el servidor y no se pueden editar.</span></div>
-      {loading ? <LoadingScreen /> : (
-        <div className="table-card audit-table">
-          {events.map(event => (
-            <div className="audit-row" key={event.id}>
-              <div className="audit-marker"><History size={14} /></div>
-              <div className="audit-event">
-                <strong>{actionLabel(event.action)}</strong>
-                <span>{event.actorEmail || 'Sistema'} · {event.actorRole}{event.recordLabel ? ` · ${event.recordLabel}` : ''}</span>
-                <small>{event.createdAt?._seconds ? new Date(event.createdAt._seconds * 1000).toLocaleString('es-CL') : 'Fecha registrada por el servidor'}</small>
-              </div>
-              <div className="audit-context">{contextText(event)}</div>
-            </div>
-          ))}
-          {!events.length && <EmptyState title="Sin eventos" text="No hay eventos de auditoría con esos filtros." />}
-        </div>
+      <div className="callout info-callout"><History size={17} /><span>Los eventos se consultan al presionar “Filtrar”. Se revisan los últimos 500 y se muestran hasta 200. Los registros se escriben desde el servidor y no se pueden editar.</span></div>
+      {loading ? <LoadingScreen /> : events && (
+        events.length ? (
+          <div className="table-card report-table">
+            <table>
+              <thead><tr><th>Fecha/Hora</th><th>Usuario</th><th>Perfil</th><th>Acción</th><th>Ficha</th><th>Detalle</th></tr></thead>
+              <tbody>
+                {events.map(event => (
+                  <tr key={event.id}>
+                    <td>{when(event)}</td>
+                    <td>{event.actorEmail || 'Sistema'}</td>
+                    <td>{event.actorRole || '—'}</td>
+                    <td>{actionLabel(event.action)}</td>
+                    <td>{event.recordLabel || '—'}</td>
+                    <td>{contextText(event) || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState title="Sin eventos" text="No hay eventos de auditoría con esos filtros." />
       )}
     </>
   );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileDown, Plus, RefreshCw, Search, Settings2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { canCreateRecords } from '../lib/permissions.js';
 import { useOffline } from '../lib/OfflineContext.jsx';
@@ -14,6 +14,9 @@ export default function RecordsPage() {
   const { isOnline, pendingCount, isSyncing, triggerSync } = useOffline();
   const [records, setRecords] = useState([]);
   const [query, setQuery] = useState('');
+  const [params, setParams] = useSearchParams();
+  const tipo = params.get('tipo'); // practica | teorica
+  const estado = params.get('estado'); // open | closed
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [isFromCache, setIsFromCache] = useState(false);
@@ -72,12 +75,15 @@ export default function RecordsPage() {
 
   const filtered = useMemo(
     () =>
-      records.filter(r =>
-        `${r.code || ''} ${r.activity || ''} ${r.section || ''} ${r.place || ''}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
+      records.filter(
+        r =>
+          `${r.code || ''} ${r.activity || ''} ${r.section || ''} ${r.place || ''}`
+            .toLowerCase()
+            .includes(query.toLowerCase()) &&
+          (!tipo || r.type === (tipo === 'practica' ? 'Práctica' : 'Teórica')) &&
+          (!estado || r.status === estado)
       ),
-    [records, query]
+    [records, query, tipo, estado]
   );
 
   if (loading) return <LoadingScreen />;
@@ -132,6 +138,16 @@ export default function RecordsPage() {
         </div>
       )}
 
+      {(tipo || estado) && (
+        <div className="filter-chip-row">
+          <span className="filter-chip">
+            {[tipo && (tipo === 'practica' ? 'Prácticas' : 'Teóricas'), estado && (estado === 'open' ? 'En curso' : 'Cerradas')].filter(Boolean).join(' · ')}
+          </span>
+          <button type="button" className="button small secondary" onClick={() => setParams({})}>
+            Quitar filtro
+          </button>
+        </div>
+      )}
       <div className="filter-bar">
         <div className="search-box">
           <Search size={18} />

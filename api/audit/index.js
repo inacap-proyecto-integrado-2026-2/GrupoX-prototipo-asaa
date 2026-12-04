@@ -29,7 +29,11 @@ export default async function handler(req, res) {
       && (!ficha || fold(e.recordLabel).includes(fold(ficha))));
     const actions = [...new Set(snapshot.docs.map(d => d.data().action))].sort();
     const areas = [...new Map([...records.values()].filter(r => r.areaCode).map(r => [r.areaCode, { value: r.areaCode, label: r.specialty || r.areaCode }])).values()];
-    if (optionsOnly) return res.status(200).json({ events: [], actions, areas });
+    if (optionsOnly) {
+      const users = (await user.db.collection('users').get()).docs.map(d => d.data()).filter(u => u.email)
+        .map(u => ({ email: u.email, name: u.name || '' })).sort((x, y) => x.email.localeCompare(y.email, 'es'));
+      return res.status(200).json({ events: [], actions, areas, users });
+    }
     await audit(user.db, user.FieldValue, { actor: user, action: 'audit.list', context: { resultCount: events.length } });
     return res.status(200).json({ events: events.slice(0, 200), actions, areas });
   } catch (error) { return publicError(res, error); }

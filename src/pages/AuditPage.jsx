@@ -13,6 +13,7 @@ export default function AuditPage() {
   const [events, setEvents] = useState(null);
   const [actions, setActions] = useState([]);
   const [areas, setAreas] = useState([]);
+  const [users, setUsers] = useState([]);
   const [filters, setFilters] = useState(EMPTY);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -25,7 +26,7 @@ export default function AuditPage() {
     } catch (e) { setError(e.message); } finally { setLoading(false); }
   }, []);
   useEffect(() => {
-    api('/audit?options=1').then(r => { setActions(r.actions); setAreas(r.areas); }).catch(e => setError(e.message));
+    api('/audit?options=1').then(r => { setActions(r.actions); setAreas(r.areas); setUsers(r.users || []); }).catch(e => setError(e.message));
   }, []);
   const set = k => e => setFilters(f => ({ ...f, [k]: e.target.value }));
   const submit = e => { e.preventDefault(); load(filters); };
@@ -37,7 +38,10 @@ export default function AuditPage() {
       <PageTitle eyebrow="TRAZABILIDAD" title="Auditoría" subtitle="Qué hizo cada persona, cuándo y sobre qué ficha." />
       <form className="filters-card" onSubmit={submit}>
         <div className="filters-grid cols-3">
-          <Field label="Usuario"><input value={filters.usuario} onChange={set('usuario')} placeholder="Correo o perfil" /></Field>
+          <Field label="Usuario">
+            <input list="audit-users" value={filters.usuario} onChange={set('usuario')} placeholder="Escribe para buscar un usuario" autoComplete="off" />
+            <datalist id="audit-users">{users.map(u => <option key={u.email} value={u.email}>{u.name}</option>)}</datalist>
+          </Field>
           <Field label="Acción"><select value={filters.accion} onChange={set('accion')}><option value="">Todas las acciones</option>{actions.map(a => <option key={a} value={a}>{actionLabel(a)}</option>)}</select></Field>
           <Field label="Área"><select value={filters.areaCode} onChange={set('areaCode')}><option value="">Todas las áreas</option>{areas.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</select></Field>
           <Field label="Ficha"><input value={filters.ficha} onChange={set('ficha')} placeholder="2026-014 o nombre" /></Field>

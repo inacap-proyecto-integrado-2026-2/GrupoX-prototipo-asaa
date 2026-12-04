@@ -10,10 +10,16 @@ const code = (key, label, extra = {}) => ({ key, label, type: 'code', ...extra }
 const text = (key, label, extra = {}) => ({ key, label, type: 'text', ...extra });
 const ref = (key, label, to) => ({ key, label, type: 'ref', ref: to });
 
+// El orden de las claves es el orden de los botones en Mantenedores.
 export const MASTERS = {
   sedes: { label: 'Sedes', id: ['cod_sede'], fields: [code('cod_sede', 'Código de sede'), text('nombre', 'Nombre'), text('comuna', 'Comuna')] },
   areas: { label: 'Áreas', id: ['cod_area'], fields: [code('cod_area', 'Código de área'), text('nombre_area', 'Nombre del área'), ref('cod_sede', 'Sede', 'sedes')] },
-  carreras: { label: 'Especialidades / Carreras', id: ['cod_carrera'], fields: [code('cod_carrera', 'Código de carrera'), text('nombre_carrera', 'Nombre de la carrera'), ref('cod_area', 'Área', 'areas')] },
+  carreras: { label: 'Carreras', id: ['cod_carrera'], fields: [code('cod_carrera', 'Código de carrera'), text('nombre_carrera', 'Nombre de la carrera'), ref('cod_area', 'Área', 'areas')] },
+  planes: {
+    label: 'Planes de estudio',
+    id: ['cod_plan'],
+    fields: [code('cod_plan', 'Código de plan'), text('nombre_plan', 'Nombre del plan'), ref('cod_area', 'Área', 'areas'), ref('cod_carrera', 'Carrera', 'carreras')],
+  },
   jornadas: {
     label: 'Jornadas',
     id: ['cod_jornada'],
@@ -22,12 +28,6 @@ export const MASTERS = {
       text('nombre_jornada', 'Nombre (Diurno / Vespertino)'),
     ],
   },
-  planes: {
-    label: 'Planes de estudio',
-    id: ['cod_plan'],
-    fields: [code('cod_plan', 'Código de plan'), text('nombre_plan', 'Nombre del plan'), ref('cod_area', 'Área', 'areas'), ref('cod_carrera', 'Carrera', 'carreras')],
-  },
-  salas: { label: 'Salas', id: ['cod_sala'], fields: [code('cod_sala', 'Código de sala'), text('nombre_sala', 'Nombre de la sala'), ref('cod_sede', 'Sede', 'sedes')] },
   asignaturas: {
     label: 'Asignaturas',
     id: ['cod_asignatura'],
@@ -51,6 +51,7 @@ export const MASTERS = {
       code('cod_nivel', 'Nivel (ej. N4)'),
     ],
   },
+  salas: { label: 'Salas', id: ['cod_sala'], fields: [code('cod_sala', 'Código de sala'), text('nombre_sala', 'Nombre de la sala'), ref('cod_sede', 'Sede', 'sedes')] },
   tipos_actividad: { label: 'Tipos de actividad', id: ['cod_act'], fields: [code('cod_act', 'Código de actividad'), text('nom_act', 'Nombre de la actividad')] },
   plantillas: {
     label: 'Plantillas de seguridad',

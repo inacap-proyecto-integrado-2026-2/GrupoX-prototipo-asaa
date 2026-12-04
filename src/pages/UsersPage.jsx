@@ -60,7 +60,7 @@ export default function UsersPage() {
   if (error && !data.users.length) return <ErrorState error={error} onRetry={load} />;
 
   return <>
-    <PageTitle eyebrow="SISTEMA" title="Usuarios del sistema" subtitle="Cuentas, perfil asignado, especialidades y vigencia. Los estudiantes no son usuarios: solo existen en la nómina."
+    <PageTitle eyebrow="SISTEMA" title="Usuarios del sistema" subtitle="Cuentas, perfil asignado, carreras y vigencia. Los estudiantes no son usuarios: solo existen en la nómina."
       action={(canImport || canCreate) ? (
         <div className="title-actions">
           {canImport && (
@@ -93,7 +93,7 @@ export default function UsersPage() {
           <Field label="Vigente hasta (opcional)"><input type="date" value={form.vigenteHasta} onChange={e => set('vigenteHasta', e.target.value)} /></Field>
         </div>
         <fieldset className="user-careers">
-          <legend>Especialidades / carreras (puede pertenecer a varias)</legend>
+          <legend>Carreras (puede pertenecer a varias)</legend>
           {data.careers.length ? data.careers.map(c => (
             <label key={c.code} className="master-check"><input type="checkbox" checked={form.especialidades.includes(c.code)} onChange={() => toggleCareer(c.code)} /> {c.name} <small>({c.code})</small></label>
           )) : <span className="muted">Aún no hay carreras. Impórtalas o créalas en Mantenedores.</span>}

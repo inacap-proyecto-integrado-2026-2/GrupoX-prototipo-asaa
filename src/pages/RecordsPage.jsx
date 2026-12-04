@@ -6,6 +6,7 @@ import { canCreateRecords } from '../lib/permissions.js';
 import { useOffline } from '../lib/OfflineContext.jsx';
 import { getOfflineRecords, saveOfflineRecords } from '../lib/offlineStore.js';
 import { ErrorState, LoadingScreen, PageTitle, EmptyState } from '../components/Feedback.jsx';
+import RecordFilters, { applyRecordFilters, useRecordFilters } from '../components/RecordFilters.jsx';
 import RecordRow from '../components/RecordRow.jsx';
 import { api, apiDownload } from '../services/api.js';
 
@@ -14,6 +15,7 @@ export default function RecordsPage() {
   const { isOnline, pendingCount, isSyncing, triggerSync } = useOffline();
   const [records, setRecords] = useState([]);
   const [query, setQuery] = useState('');
+  const [filters, setFilters] = useRecordFilters();
   const [params, setParams] = useSearchParams();
   const tipo = params.get('tipo'); // practica | teorica
   const estado = params.get('estado'); // open | closed
@@ -75,7 +77,7 @@ export default function RecordsPage() {
 
   const filtered = useMemo(
     () =>
-      records.filter(
+      applyRecordFilters(records, filters).filter(
         r =>
           `${r.code || ''} ${r.activity || ''} ${r.section || ''} ${r.place || ''}`
             .toLowerCase()
@@ -83,7 +85,7 @@ export default function RecordsPage() {
           (!tipo || r.type === (tipo === 'practica' ? 'Práctica' : 'Teórica')) &&
           (!estado || r.status === estado)
       ),
-    [records, query, tipo, estado]
+    [records, filters, query, tipo, estado]
   );
 
   if (loading) return <LoadingScreen />;
@@ -161,6 +163,8 @@ export default function RecordsPage() {
           <Settings2 size={16} /> Limpiar
         </button>
       </div>
+
+      <RecordFilters records={records} value={filters} onChange={setFilters} />
 
       <div className="table-card">
         <div className="record-list">

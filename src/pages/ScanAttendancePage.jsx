@@ -61,27 +61,45 @@ export default function ScanAttendancePage() {
     (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador no permite usar la cámara. Escribe el RUT a mano.');
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        // El QR de la cédula es pequeño y muy denso: se pide mayor resolución a la cámara y no se reduce la imagen.
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         if (stopped) { stream.getTracks().forEach(t => t.stop()); return; }
         const video = videoRef.current;
         video.srcObject = stream;
         await video.play();
-        const jsQR = (await import('jsqr')).default;
+        // Enfoque continuo cuando el dispositivo lo permite (si no, se ignora).
+        try { await stream.getVideoTracks()[0]?.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch { /* sin control de enfoque */ }
+        // Detector nativo del navegador (Chrome/Android/Edge): lee QR densos mucho mejor que jsQR. Respaldo: jsQR.
+        let detector = null;
+        if ('BarcodeDetector' in window) {
+          try {
+            const formats = await window.BarcodeDetector.getSupportedFormats();
+            if (formats.includes('qr_code')) detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          } catch { detector = null; }
+        }
+        const jsQR = detector ? null : (await import('jsqr')).default;
         setCamera('on');
         const canvas = canvasRef.current;
         const context = canvas.getContext('2d', { willReadFrequently: true });
-        let last = 0;
-        const tick = time => {
+        let last = 0; let reading = false;
+        const tick = async time => {
           if (stopped) return;
           frame = requestAnimationFrame(tick);
-          if (time - last < 120 || video.readyState < 2 || !video.videoWidth) return;
-          last = time;
-          const scale = Math.min(1, 640 / video.videoWidth);
-          canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
-          context.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const image = context.getImageData(0, 0, canvas.width, canvas.height);
-          const code = jsQR(image.data, image.width, image.height, { inversionAttempts: 'dontInvert' });
-          if (code?.data) handleCodeRef.current(code.data);
+          if (reading || time - last < 150 || video.readyState < 2 || !video.videoWidth) return;
+          last = time; reading = true;
+          try {
+            if (detector) {
+              const codes = await detector.detect(video);
+              if (codes[0]?.rawValue) handleCodeRef.current(codes[0].rawValue);
+            } else {
+              const scale = Math.min(1, 1280 / video.videoWidth);
+              canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+              context.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const image = context.getImageData(0, 0, canvas.width, canvas.height);
+              const code = jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
+              if (code?.data) handleCodeRef.current(code.data);
+            }
+          } catch { /* un fotograma ilegible no detiene el escaneo */ } finally { reading = false; }
         };
         frame = requestAnimationFrame(tick);
       } catch (e) {
@@ -119,6 +137,7 @@ export default function ScanAttendancePage() {
           {camera === 'error' && <div className="scan-overlay"><CameraOff size={22} /> {cameraError}</div>}
           {camera === 'on' && <div className="scan-frame" aria-hidden />}
         </div>
+        {camera === 'on' && <p className="muted" style={{ margin: '6px 0' }}>Acerca el QR del carnet (reverso) a unos 15–20 cm, con buena luz y sin reflejos. Si no lo lee, escribe el RUT abajo.</p>}
         {feedback && <div className={`scan-feedback ${feedback.tone}`} role="status">{feedback.text}</div>}
         {pending && editable && (
           <form className="scan-pending" onSubmit={e => { e.preventDefault(); submit({ rut: pending.rut, add: true, name: pending.name }); }}>

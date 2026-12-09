@@ -56,6 +56,7 @@ export default function RecordDetailPage() {
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false); // solo el botón de PDF muestra "Generando PDF…"
   const [printingAccidentId, setPrintingAccidentId] = useState('');
   const [message, setMessage] = useState('');
   const [confirmClose, setConfirmClose] = useState(false);
@@ -206,7 +207,7 @@ export default function RecordDetailPage() {
       return;
     }
 
-    setBusy(true);
+    setPdfBusy(true);
     try {
       const { filename } = await apiDownload(`/records/${recordId}/export`, {
         defaultFilename: `ASAA-${record?.numero || cleanDisplayCode(record) || recordId}.pdf`,
@@ -217,7 +218,7 @@ export default function RecordDetailPage() {
       setMessage('No se pudo conectar con el servidor de PDF. Abriendo vista de impresión del navegador para guardar en PDF.');
       setTimeout(() => window.print(), 200);
     } finally {
-      setBusy(false);
+      setPdfBusy(false);
     }
   }
 
@@ -312,8 +313,8 @@ export default function RecordDetailPage() {
                     <LockKeyhole size={15} /> Cerrar ficha
                   </button>
                 ) : null)}
-              <button className="button flow-btn neutral" disabled={busy} onClick={exportPdf}>
-                <Download size={15} /> {busy ? 'Generando PDF…' : 'Descargar PDF'}
+              <button className="button flow-btn neutral" disabled={busy || pdfBusy} onClick={exportPdf}>
+                <Download size={15} /> {pdfBusy ? 'Generando PDF…' : 'Descargar PDF'}
               </button>
               {record.status === 'closed' && canCreateRecords(profile?.role) && (
                 <Link className="button flow-btn neutral" to={`/registros/nuevo?copiar=${record.id}`}>

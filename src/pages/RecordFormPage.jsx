@@ -91,6 +91,9 @@ export default function RecordFormPage() {
   const [loading, setLoading] = useState(Boolean(recordId));
   const [error, setError] = useState('');
   const [copyError, setCopyError] = useState(''); // solo si falla cargar la ficha a copiar
+  // Evita guardar dos veces: tras dejar la ficha en la cola offline la página tarda 1,3 s en salir.
+  const savingRef = useRef(false);
+  const queuedRef = useRef(false);
   const [notice, setNotice] = useState('');
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -342,6 +345,7 @@ export default function RecordFormPage() {
     update(key, draft[key].includes(value) ? draft[key].filter(item => item !== value) : [...draft[key], value]);
 
   async function submit() {
+    if (savingRef.current || queuedRef.current) return;
     setError('');
     setNotice('');
     if (!draft.activity.trim() || !draft.docente.trim() || !draft.place.trim()) {
@@ -349,6 +353,7 @@ export default function RecordFormPage() {
       setError('Completa actividad, docente responsable y lugar.');
       return;
     }
+    savingRef.current = true;
     setBusy(true);
 
     // Save offline immediately if no network
@@ -360,6 +365,7 @@ export default function RecordFormPage() {
           payload: draft,
           baseRecord: record,
         });
+        queuedRef.current = true; // el botón queda deshabilitado hasta salir de la página
         await refreshStatus();
         setNotice(
           'Ficha guardada localmente de forma cifrada (Modo taller). Se sincronizará automáticamente al detectar red.'
@@ -367,8 +373,9 @@ export default function RecordFormPage() {
         setTimeout(() => navigate('/registros'), 1300);
       } catch (err) {
         setError(err.message);
-      } finally {
         setBusy(false);
+      } finally {
+        savingRef.current = false;
       }
       return;
     }
@@ -389,17 +396,20 @@ export default function RecordFormPage() {
             payload: draft,
             baseRecord: record,
           });
+          queuedRef.current = true;
           await refreshStatus();
           setNotice('Red interrumpida: Ficha guardada localmente de forma cifrada. Se sincronizará al reconectar.');
           setTimeout(() => navigate('/registros'), 1300);
           return;
         } catch (queueErr) {
           setError(queueErr.message);
+          return;
         }
       }
       setError(e.message);
     } finally {
-      setBusy(false);
+      savingRef.current = false;
+      if (!queuedRef.current) setBusy(false);
     }
   }
 

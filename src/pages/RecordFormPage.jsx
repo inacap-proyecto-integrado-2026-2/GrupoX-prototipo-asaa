@@ -402,6 +402,9 @@ export default function RecordFormPage() {
     }
   }
 
+  // Al cambiar de paso la pantalla vuelve arriba para llenar el formulario desde el inicio.
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [step]);
+
   function next() {
     if (step === 0 && (!draft.activity.trim() || !draft.docente.trim() || !draft.place.trim())) {
       setError('Completa los campos obligatorios antes de continuar.');

@@ -90,6 +90,7 @@ export default function RecordFormPage() {
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(Boolean(recordId));
   const [error, setError] = useState('');
+  const [copyError, setCopyError] = useState(''); // solo si falla cargar la ficha a copiar
   const [notice, setNotice] = useState('');
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -149,7 +150,7 @@ export default function RecordFormPage() {
         });
         setNotice(`Ficha precargada como copia de ${source.code || 'la ficha original'}. Revisa fecha y datos antes de guardar.`);
       })
-      .catch(e => active && setError(e.message))
+      .catch(e => active && setCopyError(e.message))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [copyFrom, profile]);
@@ -404,6 +405,8 @@ export default function RecordFormPage() {
 
   // Al cambiar de paso la pantalla vuelve arriba para llenar el formulario desde el inicio.
   useEffect(() => { window.scrollTo({ top: 0 }); }, [step]);
+  // Los errores se muestran arriba: en el celular se sube para que se vean.
+  useEffect(() => { if (error) window.scrollTo({ top: 0, behavior: 'smooth' }); }, [error]);
 
   function next() {
     if (step === 0 && (!draft.activity.trim() || !draft.docente.trim() || !draft.place.trim())) {
@@ -415,7 +418,7 @@ export default function RecordFormPage() {
   }
 
   if (loading) return <LoadingScreen />;
-  if (error && !recordId && !draft.activity) return <ErrorState error={error} />;
+  if (copyError && !recordId) return <ErrorState error={copyError} />;
   if (recordId && !record && error) return <ErrorState error={error} onRetry={load} />;
 
   return (

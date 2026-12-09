@@ -127,7 +127,9 @@ export default function NominaFields({ draft, setDraft, catalog, failed, profile
         {jornadaOptions.map(j => <option key={j.code} value={j.code}>{j.name}</option>)}
       </select>
     </Field>
-    <Field label="Asignatura (buscar por código o nombre)">
+    {/* div y no <label>: dentro de un label, tocar el nombre de la asignatura activaba "Cambiar" y la borraba */}
+    <div className="field">
+      <span>Asignatura (buscar por código o nombre)</span>
       {chosen || subjectCode ? (
         <div className="subject-picked">
           <span>{subjectCode} · {chosen?.name || 'no está en el catálogo actual'}</span>
@@ -142,7 +144,7 @@ export default function NominaFields({ draft, setDraft, catalog, failed, profile
           </ul>
         </>
       )}
-    </Field>
+    </div>
     <Field label="Sección y período">
       <select value={sectionValue} disabled={!subjectCode} onChange={e => chooseSection(e.target.value)}>
         <option value="">{!subjectCode ? 'Elige primero la asignatura' : uniqueSections.length ? 'Selecciona la sección' : 'Sin secciones para esta asignatura'}</option>

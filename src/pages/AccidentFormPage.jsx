@@ -93,6 +93,8 @@ export default function AccidentFormPage() {
     api(`/records/${recordId}`).then(r => setRecord(r.record)).catch(e => setLoadError(e.message));
   };
   useEffect(load, [recordId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // El error se muestra arriba del formulario: en el celular se sube para que se vea.
+  useEffect(() => { if (error) window.scrollTo({ top: 0, behavior: 'smooth' }); }, [error]);
 
   async function addPhoto(e) {
     const files = [...e.target.files].slice(0, MAX_PHOTOS - fotos.length);

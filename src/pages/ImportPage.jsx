@@ -33,6 +33,14 @@ const specs = {
   },
 };
 
+// Excel en Windows en español guarda "CSV (delimitado por comas)" en Windows-1252, no en UTF-8.
+// Se intenta UTF-8 estricto y, si el archivo no lo es, se lee como Windows-1252 para no dañar ñ ni tildes.
+async function readCsvText(file) {
+  const bytes = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder('windows-1252').decode(bytes); }
+}
+
 function parseCsv(text, required, optional = []) {
   const input = text.replace(/^﻿/, '');
   // Excel en español exporta con ";": se detecta según la primera línea.
@@ -102,7 +110,7 @@ export default function ImportPage() {
     const file = event.target.files?.[0]; reset();
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.csv') || file.size > 2_000_000) { setError('Selecciona un CSV de hasta 2 MB.'); return; }
-    try { setRows(parseCsv(await file.text(), spec.columns, spec.optional)); setFileName(file.name); }
+    try { setRows(parseCsv(await readCsvText(file), spec.columns, spec.optional)); setFileName(file.name); }
     catch (e) { setError(e.message); }
   }
   async function importRows() {

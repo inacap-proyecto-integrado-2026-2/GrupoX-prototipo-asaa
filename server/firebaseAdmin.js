@@ -15,6 +15,17 @@ function adminApp() {
 export function getServices() { const app = adminApp(); return { auth: getAuth(app), db: getFirestore(app), FieldValue }; }
 export function publicError(res, error) {
   if (error?.code === 'auth/id-token-expired' || error?.code === 'auth/argument-error') return res.status(401).json({ error: 'La sesión expiró. Inicia sesión nuevamente.' });
+  // Errores conocidos de Firebase Authentication (traen code pero no statusCode): mensaje claro en vez de "error interno".
+  const AUTH_ERRORS = {
+    'auth/email-already-exists': [409, 'Ya existe un usuario con ese correo.'],
+    'auth/invalid-email': [400, 'El correo no es válido.'],
+    'auth/invalid-password': [400, 'La clave debe tener al menos 6 caracteres.'],
+    'auth/user-not-found': [404, 'No se encontró la cuenta del usuario.'],
+  };
+  if (!error?.statusCode && AUTH_ERRORS[error?.code]) {
+    const [status, message] = AUTH_ERRORS[error.code];
+    return res.status(status).json({ error: message, code: error.code });
+  }
   if (error?.statusCode) return res.status(error.statusCode).json({ error: error.message, code: error.code });
   console.error('API request failed', error?.code || error?.name || 'Error');
   return res.status(500).json({ error: 'Ocurrió un error interno. Intenta nuevamente.' });

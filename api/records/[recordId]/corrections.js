@@ -15,22 +15,25 @@ export default async function handler(req, res) {
       if (!correctionId) throw httpError(400, 'Identificador de corrección requerido.');
       if (!validId(correctionId)) throw httpError(404, 'No se encontró una solicitud pendiente.');
       if (!canManageRecords(user)) throw httpError(403, 'Solo jefatura, coordinación o administración puede decidir una corrección.');
-      if (record.status !== 'correction_pending') throw httpError(409, 'La ficha no tiene una solicitud pendiente.');
-      const correctionRef = ref.collection('corrections').doc(correctionId);
-      const correctionSnap = await correctionRef.get();
-      if (!correctionSnap.exists || correctionSnap.data().status !== 'pending') throw httpError(404, 'No se encontró una solicitud pendiente.');
       const decision = req.body?.decision;
       if (!['approved', 'rejected'].includes(decision)) throw httpError(400, 'Decisión no válida.');
-      await correctionRef.update({
-        status: decision,
-        decidedBy: user.uid,
-        decidedAt: user.FieldValue.serverTimestamp(),
-        decisionNote: String(req.body?.note || '').slice(0, 1000),
-      });
-      await ref.update({
-        status: decision === 'approved' ? 'correction_open' : 'closed',
-        ...(decision === 'approved' ? { approvedCorrectionId: correctionRef.id } : {}),
-        updatedAt: user.FieldValue.serverTimestamp(),
+      const correctionRef = ref.collection('corrections').doc(correctionId);
+      // Transacción: con un doble clic o dos aprobadores a la vez, solo la primera decisión se guarda.
+      await user.db.runTransaction(async tx => {
+        const [recordSnap, correctionSnap] = await Promise.all([tx.get(ref), tx.get(correctionRef)]);
+        if (recordSnap.data()?.status !== 'correction_pending') throw httpError(409, 'Esta solicitud ya fue resuelta. Actualiza la página.');
+        if (!correctionSnap.exists || correctionSnap.data().status !== 'pending') throw httpError(409, 'Esta solicitud ya fue resuelta. Actualiza la página.');
+        tx.update(correctionRef, {
+          status: decision,
+          decidedBy: user.uid,
+          decidedAt: user.FieldValue.serverTimestamp(),
+          decisionNote: String(req.body?.note || '').slice(0, 1000),
+        });
+        tx.update(ref, {
+          status: decision === 'approved' ? 'correction_open' : 'closed',
+          ...(decision === 'approved' ? { approvedCorrectionId: correctionRef.id } : {}),
+          updatedAt: user.FieldValue.serverTimestamp(),
+        });
       });
       await audit(user.db, user.FieldValue, {
         actor: user,

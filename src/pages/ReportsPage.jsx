@@ -64,7 +64,7 @@ export default function ReportsPage() {
     try {
       const qs = new URLSearchParams({ report: which, ...Object.fromEntries(Object.entries(customFilters).filter(([, v]) => v)) });
       const r = await api(`/records?${qs}`);
-      setData(r); setOpts(o => ({ ...o, ...r.options }));
+      setData({ ...r, tab: which }); setOpts(o => ({ ...o, ...r.options }));
     } catch (err) { setError(err.message); setData(null); } finally { setBusy(false); }
   }
   function clearFilters() {
@@ -90,7 +90,7 @@ export default function ReportsPage() {
     { label: 'Ficha', get: r => r.numero || r.code }, { label: 'Fecha', get: r => r.date }, { label: 'Actividad', get: r => r.activity },
     { label: 'Sede', get: r => r.sede }, { label: 'Área', get: r => r.area }, { label: 'Docente', get: r => r.docente },
     { label: 'Asignatura', get: r => r.subjectCode }, { label: 'Estado', get: r => (r.status === 'closed' ? 'Cerrada' : 'En curso') },
-    { label: 'Cumplimiento', get: r => (r.cumple ? 'Cumple' : `Pendiente: ${r.faltas.join(', ')}`) },
+    { label: 'Cumplimiento', get: r => (r.cumple ? 'Cumple' : `Pendiente: ${(r.faltas || []).join(', ')}`) },
   ];
   const cols = {
     listado: fichaCols,
@@ -110,13 +110,14 @@ export default function ReportsPage() {
       { label: 'Cumplen', get: r => r.cumplen }, { label: '% cumplimiento', get: r => `${r.porcentaje}%` },
     ],
   };
-  const rows = data?.items || data?.groups || [];
+  // Solo se dibujan datos del mismo reporte: al cambiar de pestaña los datos anteriores tienen otra forma.
+  const rows = data?.tab === tab ? data.items || data.groups || [] : [];
 
   return (
     <>
       <PageTitle eyebrow="ANÁLISIS" title="Reportes" subtitle="Cumplimiento, uso de medidas de seguridad, historial por persona y accidentes." />
       <div className="report-tabs">
-        {TABS.map(t => <button key={t.key} type="button" className={`button small ${tab === t.key ? 'primary' : 'secondary'}`} onClick={() => setTab(t.key)}>{t.label}</button>)}
+        {TABS.map(t => <button key={t.key} type="button" className={`button small ${tab === t.key ? 'primary' : 'secondary'}`} onClick={() => { if (t.key !== tab) { setData(null); setTab(t.key); } }}>{t.label}</button>)}
       </div>
       <form className="filters-card" onSubmit={run}>
         <div className="filters-grid">
@@ -156,7 +157,7 @@ export default function ReportsPage() {
       {data?.truncado && <div className="callout info-callout"><span>Se analizaron las últimas 500 fichas; acota las fechas para ver períodos anteriores.</span></div>}
       {error ? <ErrorState error={error} onRetry={run} /> : (
         <>
-          {tab === 'uso' && data?.uso && (
+          {tab === 'uso' && data?.tab === 'uso' && data?.uso && (
             <>
               <p className="field-hint">Basado en {data.uso.fichas} fichas prácticas. La cifra es el número de fichas donde se marcó cada elemento.</p>
               {[['EPP', 'epp'], ['Medidas de control', 'controles'], ['Equipos de apoyo', 'equipos'], ['Riesgos', 'riesgos']].map(([label, key]) => (
@@ -167,7 +168,7 @@ export default function ReportsPage() {
               ))}
             </>
           )}
-          {tab !== 'uso' && data && <Table rows={rows} cols={cols[tab]} />}
+          {tab !== 'uso' && data?.tab === tab && <Table rows={rows} cols={cols[tab]} />}
         </>
       )}
     </>

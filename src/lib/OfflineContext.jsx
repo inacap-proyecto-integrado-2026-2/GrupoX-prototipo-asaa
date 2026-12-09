@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { getOfflineQueue, getOfflineConflicts, clearOfflineConflicts } from './offlineStore.js';
 import { syncOfflineQueue } from './syncEngine.js';
@@ -29,8 +29,11 @@ export function OfflineProvider({ children }) {
     setConflicts(conflictList);
   }, [userId]);
 
+  const syncingRef = useRef(false);
+  // Se consulta navigator.onLine (no el estado): al llegar el evento "online" el estado aún dice sin conexión.
   const triggerSync = useCallback(async () => {
-    if (!userId || isSyncing || !isOnline) return;
+    if (!userId || syncingRef.current || !navigator.onLine) return;
+    syncingRef.current = true;
     setIsSyncing(true);
     try {
       const result = await syncOfflineQueue(userId);
@@ -39,9 +42,10 @@ export function OfflineProvider({ children }) {
     } catch (err) {
       console.warn('Error durante sincronización offline:', err);
     } finally {
+      syncingRef.current = false;
       setIsSyncing(false);
     }
-  }, [userId, isSyncing, isOnline, refreshStatus]);
+  }, [userId, refreshStatus]);
 
   // Network event listeners
   useEffect(() => {
@@ -64,9 +68,10 @@ export function OfflineProvider({ children }) {
   }, [triggerSync]);
 
   // Initial load and periodic check
+  // Al abrir la app (o cambiar de usuario) se revisa la cola y se sincroniza lo pendiente si hay conexión.
   useEffect(() => {
-    refreshStatus();
-  }, [refreshStatus]);
+    refreshStatus().then(() => triggerSync()).catch(() => {});
+  }, [refreshStatus, triggerSync]);
 
   const dismissConflicts = useCallback(() => {
     if (userId) clearOfflineConflicts(userId);

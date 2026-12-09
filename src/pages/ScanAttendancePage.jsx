@@ -38,7 +38,7 @@ export default function ScanAttendancePage() {
     try {
       const result = await api(`/records/${recordId}/attendance`, { method: 'POST', body: payload });
       setRecord(current => ({ ...current, attendance: result.attendance }));
-      if (result.status === 'not_in_roster') { setPending({ rut: result.rut, name: result.name || '' }); setFeedback({ tone: 'warn', text: `${result.rut} no está en la nómina de esta ficha.` }); return; }
+      if (result.status === 'not_in_roster') { setPending(p => (p?.rut === result.rut ? p : { rut: result.rut, name: result.name || '' })); /* no borra el nombre que se está escribiendo */ setFeedback({ tone: 'warn', text: `${result.rut} no está en la nómina de esta ficha.` }); return; }
       setPending(null);
       if (result.status === 'already') setFeedback({ tone: 'warn', text: `${result.name} ya estaba registrado (${result.state}).` });
       else { setFeedback({ tone: 'ok', text: `${result.name}: ${result.state}` }); navigator.vibrate?.(80); }
@@ -49,7 +49,9 @@ export default function ScanAttendancePage() {
 
   handleCodeRef.current = raw => {
     const now = Date.now();
-    if (raw === lastRef.current.value && now - lastRef.current.at < REPEAT_MS) return;
+    // Mientras el mismo QR siga frente a la cámara se ignora (el plazo se renueva en cada lectura).
+    if (raw === lastRef.current.value && now - lastRef.current.at < REPEAT_MS) { lastRef.current.at = now; return; }
+    if (busyRef.current) return; // se reintenta en el próximo fotograma
     lastRef.current = { value: raw, at: now };
     const run = extractRun(raw);
     // Sin RUN reconocible se prueba como código de credencial digital; el contenido del QR no se guarda ni se muestra.
@@ -160,7 +162,7 @@ export default function ScanAttendancePage() {
         ) : (
           <button className="button primary" onClick={() => setConfirmEnd(true)}>Cerrar asistencia</button>
         ))}
-        <form className="scan-manual" onSubmit={e => { e.preventDefault(); if (manualRut.trim()) { submit({ rut: manualRut.trim() }); setManualRut(''); } }}>
+        <form className="scan-manual" onSubmit={e => { e.preventDefault(); if (!manualRut.trim()) return; if (busyRef.current) { setFeedback({ tone: 'warn', text: 'Espera un momento y vuelve a marcar.' }); return; } submit({ rut: manualRut.trim() }); setManualRut(''); }}>
           <input aria-label="RUT" value={manualRut} onChange={e => setManualRut(e.target.value)} placeholder="¿No escanea? Escribe el RUT: 12.345.678-5" disabled={!editable} />
           <button className="button secondary" disabled={!editable || !manualRut.trim()}>Marcar</button>
         </form>

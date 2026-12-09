@@ -308,7 +308,7 @@ export default function RecordDetailPage() {
                   <span className="button flow-btn static done">
                     <LockKeyhole size={15} /> Ficha cerrada
                   </span>
-                ) : isOwner && can(profile, 'fichas', 'modificar') ? (
+                ) : canAct && ['open', 'correction_open'].includes(record.status) && can(profile, 'fichas', 'modificar') ? (
                   <button className="button flow-btn pending" disabled={busy} onClick={closeRecord}>
                     <LockKeyhole size={15} /> Cerrar ficha
                   </button>

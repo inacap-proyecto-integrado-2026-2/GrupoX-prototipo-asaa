@@ -142,3 +142,4 @@
 .aside-card .history-list li>span{display:block;width:auto;height:auto;border-radius:0;background:none;place-items:initial;color:#6b717a;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
 .aside-card .history-list li{display:grid;align-items:start}
 .decision-buttons{flex-wrap:wrap}
+.sidebar{overflow-y:auto;overscroll-behavior:contain}

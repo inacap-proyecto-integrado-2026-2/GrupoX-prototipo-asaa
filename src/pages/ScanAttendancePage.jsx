@@ -56,7 +56,10 @@ export default function ScanAttendancePage() {
     submit(run ? { rut: run } : { codigo: raw.slice(0, 200) });
   };
 
+  // La cámara arranca cuando la ficha ya cargó: antes el <video> todavía no existe en pantalla.
+  const ready = Boolean(record);
   useEffect(() => {
+    if (!ready) return undefined;
     let stream; let frame; let stopped = false;
     (async () => {
       try {
@@ -65,6 +68,7 @@ export default function ScanAttendancePage() {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         if (stopped) { stream.getTracks().forEach(t => t.stop()); return; }
         const video = videoRef.current;
+        if (!video) throw new Error('No se pudo mostrar la cámara. Recarga la página.');
         video.srcObject = stream;
         await video.play();
         // Enfoque continuo cuando el dispositivo lo permite (si no, se ignora).
@@ -109,7 +113,7 @@ export default function ScanAttendancePage() {
       }
     })();
     return () => { stopped = true; cancelAnimationFrame(frame); stream?.getTracks().forEach(t => t.stop()); };
-  }, []);
+  }, [ready]);
 
   if (error && !record) return <ErrorState error={error} onRetry={load} />;
   if (!record) return <LoadingScreen />;
